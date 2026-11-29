@@ -7,10 +7,10 @@ const socket = new T.Vector3(0.097, 0.099, 0);
 const instructions = {
   battery: '배터리를 집어 손잡이 아래의 장착 위치에 가져다 대세요.',
   pickup: '드릴 손잡이를 집으세요.',
-  direction: '검지를 폈다가 접어 회전 방향을 조임으로 맞추세요.',
+  direction: '주먹을 쥔 채 검지만 폈다가 접어 조임 방향을 선택하세요.',
   load: '나사를 집어 드릴 비트 끝에 붙이세요.',
   align: '손잡이를 다시 집고 드릴 끝을 표시된 체결 위치로 옮기세요.',
-  trigger: '드릴이 고정됐어요. 검지를 폈다가 접어 누르고, 멈추려면 펴세요.',
+  trigger: '주먹을 쥔 채 검지만 폈다가 접으면 조여요. 검지를 다시 펴면 멈춰요.',
 };
 
 export class Drill {
@@ -159,6 +159,7 @@ export class Drill {
       if (this.stage === 'pickup') {
         this.body.position.addScaledVector(this.normal, 0.018);
         this.setStage('direction');
+        this.finger.read(marks, width, height);
         return 'select';
       }
       this.dragging = true;
@@ -179,6 +180,7 @@ export class Drill {
     } else {
       this.hardware.update(this.station.p.amount / 180);
       this.setStage('trigger');
+      this.finger.read(marks, width, height);
     }
     return 'select';
   }

@@ -47,6 +47,7 @@ export class Rehearsal {
     };
     if (g.drillStage) {
       if (g.drillStage === 'direction' || g.drillStage === 'trigger') {
+        add(g.pick, true, 200, true);
         add(g.pick, true, 440, false);
         add(g.pick, true, g.drillStage === 'trigger' ? 2600 : 220, true);
       } else {

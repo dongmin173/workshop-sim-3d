@@ -110,37 +110,38 @@ export function save(p) {
 
 // Input uses CSS pixels relative to the 3D viewport, with y increasing downwards.
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// The drill switch is independent of the palm grip. Arm it with a straight
-// index finger and keep it pressed until the finger straightens again.
+// Reach is fingertip distance divided by the length of the three finger bones.
+function fingerReach(marks, base, width, height) {
+  const length = (a, b) => Math.hypot((a.x - b.x) * width, (a.y - b.y) * height,
+    ((a.z ?? 0) - (b.z ?? 0)) * width);
+  const root = marks?.[base], pip = marks?.[base + 1], dip = marks?.[base + 2], tip = marks?.[base + 3];
+  if (!root || !pip || !dip || !tip) return NaN;
+  const bones = length(root, pip) + length(pip, dip) + length(dip, tip);
+  return bones > 3 ? length(root, tip) / bones : NaN;
+}
 export class IndexTrigger {
   constructor() {
     this.reset();
   }
   reset() {
-    this.armed = false;
-    this.down = false;
+    this.state = 'open';
+  }
+  get down() {
+    return this.state === 'pressed';
   }
   read(marks, width, height) {
-    const joints = marks?.slice(5, 9);
-    if (joints?.length !== 4 || !width || !height) {
+    // Use a looser threshold to maintain an established grip through tracking jitter.
+    const gripLimit = this.state === 'open' ? 0.74 : 0.82;
+    const gripping = [9, 13, 17].every(base => fingerReach(marks, base, width, height) <= gripLimit);
+    const index = fingerReach(marks, 5, width, height);
+    if (!gripping || !Number.isFinite(index) || !width || !height) {
       this.reset();
-      return false;
-    }
-    const length = (a, b) => Math.hypot((a.x - b.x) * width, (a.y - b.y) * height,
-      ((a.z ?? 0) - (b.z ?? 0)) * width);
-    const [base, pip, dip, tip] = joints;
-    const bones = length(base, pip) + length(pip, dip) + length(dip, tip);
-    if (!(bones > 3)) {
-      this.reset();
-      return false;
-    }
-    const reach = length(base, tip) / bones;
-    if (reach >= 0.9) {
-      this.armed = true;
-      this.down = false;
-    } else if (this.armed && reach <= 0.74) {
-      this.armed = false;
-      this.down = true;
+    } else if (this.state === 'open') {
+      if (index <= 0.74) this.state = 'gripped';
+    } else if (index >= 0.9) {
+      this.state = 'armed';
+    } else if (this.state === 'armed' && index <= 0.74) {
+      this.state = 'pressed';
     }
     return this.down;
   }

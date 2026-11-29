@@ -23,9 +23,13 @@ import { Rehearsal } from '../web/workshop/replay.js';
 // Straighten only the index finger while the other fingers keep gripping the drill.
 {
   const trigger = new IndexTrigger(), readings = [];
+  let pose;
   const demo = new Rehearsal({
     station: { size: { w: 620, h: 420 } },
-    input: (pt, marks, w, h) => readings.push(trigger.read(marks, w, h)),
+    input: (pt, marks, w, h) => {
+      pose = marks;
+      readings.push(trigger.read(marks, w, h));
+    },
   });
   for (const [i, bent] of [true, false, true, true, false, true].entries())
     demo.sample({ x: 250, y: 200 }, true, 60 * i, bent);
@@ -33,6 +37,29 @@ import { Rehearsal } from '../web/workshop/replay.js';
   assert.equal(trigger.read(null, 620, 420), false);
   demo.sample({ x: 250, y: 200 }, true, 400, true);
   assert.equal(readings.at(-1), false);
+  const fist = pose;
+  demo.sample({ x: 250, y: 200 }, false, 460);
+  const openHand = pose;
+  const pointing = [...fist];
+  pointing.splice(5, 4, ...openHand.slice(5, 9));
+  const read = marks => trigger.read(marks, 620, 420);
+  assert.equal(read(fist), false); // Closing the whole hand cannot fire.
+  for (const base of [9, 13, 17]) {
+    assert.equal(read(pointing), false);
+    assert.equal(read(fist), true);
+    const brokenGrip = [...fist];
+    brokenGrip.splice(base, 4, ...openHand.slice(base, base + 4));
+    assert.equal(read(brokenGrip), false);
+    assert.equal(read(fist), false); // Re-gripping alone cannot restart the motor.
+  }
+  read(pointing);
+  assert.equal(read(openHand), false);
+  assert.equal(read(pointing), false); // Closing the fingers at different speeds.
+  assert.equal(read(fist), false);
+  const thumbExtended = [...fist];
+  thumbExtended.splice(1, 4, ...openHand.slice(1, 5));
+  read(pointing);
+  assert.equal(read(thumbExtended), true);
 }
 const model = cutList(5);
 assert.deepEqual(
