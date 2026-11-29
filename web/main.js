@@ -450,7 +450,7 @@ function input(pt, marks, width, height) {
       const on = station.onPlane(p);
       if (on && grabOffset) station.drag(on.add(grabOffset));
     } else if (release) {
-      if (station.canPlace()) {
+      if (station.canPlace(g)) {
         complete('wood');
         return;
       }

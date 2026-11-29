@@ -111,12 +111,12 @@ export function drawGuides(
     if (!held) {
       circle(ctx, g.item, g.pickRadius, '#213f3480');
       marker(ctx, g.item, GOLD);
-    }
+    } else circle(ctx, g.dest, g.placeRadius, MINT);
     marker(ctx, g.dest, MINT);
     const same = Math.hypot(g.item.x - g.dest.x, g.item.y - g.dest.y) < 42;
     if (!held || !same)
       text(ctx, { x: g.item.x, y: g.item.y - 25 }, held ? '이동 중' : '집기', WHITE, '#744522');
-    const ready = held && station.canPlace();
+    const ready = held && station.canPlace(g);
     text(ctx, { x: g.dest.x, y: g.dest.y + 25 }, ready ? '손 펴기' : s === 'stand' ? '세울 자리' : '놓을 자리', ready ? DARK : WHITE, ready ? MINT : DARK);
   } else if (g.pick) {
     if (!held && !latched) {

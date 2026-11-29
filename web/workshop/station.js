@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mouseRay } from '../physics.js';
 import { TOP, buildRoom, woodTexture, tool } from './scenery.js';
 import { Drill } from './drill.js';
-import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp } from './project.js';
+import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp, distance } from './project.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const BOOK = V(0.22, TOP + 0.002, 0.14),
@@ -279,6 +279,7 @@ export class Station {
     if (working && this.s === 'stand') {
       this.moving = frame;
       this.handle = V(0, 0.4425, 0.09);
+      this.start = this.dragPosition();
       this.target = BOOK.clone().add(this.handle);
       this.plane = new T.Plane(V(1, 0, 0), -BOOK.x);
       for (const i of [0, 1, 2, 4]) {
@@ -342,6 +343,10 @@ export class Station {
     if (!this.moving) return false;
     this.moving.updateWorldMatrix(true, true);
     const caster = new T.Raycaster();
+    // Give the highlighted board edges a 12-pixel grip margin at the current zoom.
+    const depth = -this.camera.worldToLocal(this.dragPosition()).z;
+    const viewHeight = this.camera.getViewSize(depth, new T.Vector2()).y;
+    caster.params.Line.threshold = 12 * viewHeight / this.size.h;
     caster.ray.copy(this.ray(p));
     return caster.intersectObject(this.moving, true).length > 0;
   }
@@ -400,16 +405,20 @@ export class Station {
       dist = hWorld / (2 * Math.tan(T.MathUtils.degToRad(this.camera.fov) / 2));
     return { pos: aim.clone().addScaledVector(dir.normalize(), dist), aim };
   }
-  canPlace() {
-    if (this.s === 'stand') return this.frame.rotation.x >= -0.045;
-    return this.moving && this.moving.position.distanceTo(this.target) <= 0.03;
+  canPlace(g = this.guides()) {
+    return !!g.item && distance(g.item, g.dest) <= g.placeRadius;
   }
   guides() {
     if (this.drill.stage) return this.drill.guides();
     const { w, h } = this.size;
     const pickRadius = Math.max(46, Math.min(72, h * 0.1));
-    if (this.moving)
-      return { item: this.screen(this.dragPosition()), dest: this.screen(this.target), pickRadius };
+    if (this.moving) {
+      const item = this.screen(this.dragPosition()), dest = this.screen(this.target);
+      // Keep short drags deliberate even when the whole workbench fits on a small screen.
+      const travel = distance(this.screen(this.start), dest);
+      const placeRadius = Math.min(clamp(Math.min(w, h) * 0.05, 20, 54), travel * 0.3);
+      return { item, dest, pickRadius: pickRadius + 8, placeRadius };
+    }
     if (!this.activeTool) return {};
     let anchor;
     if (this.s === 'cut') {
