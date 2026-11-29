@@ -1,6 +1,6 @@
 // A separately labelled presentation route. The normal URL never loads this module.
 // These synthetic 21-point samples follow the same Pinch and workbench handlers as the webcam.
-import { phase, targetIndex, Pinch } from './project.js';
+import { currentAction, isDriver, Pinch } from './project.js';
 
 // Landmark order matches the webcam model. Both poses share the same palm.
 const OPEN_HAND = [
@@ -45,19 +45,19 @@ export class Rehearsal {
       hold(p, false, 150);
       hold(p, true, 190);
     };
-    if ([0, 2, 4].includes(s)) {
+    if (g.item) {
       pick(g.item);
       add(g.dest, true, 570);
       hold(g.dest, true, 240);
       hold(g.dest, false, 300);
-    } else if (s === 1) {
+    } else if (s === 'cut') {
       pick(g.pick);
       for (const p of [g.a, g.b, g.a, g.b, g.a]) {
         add(p, true, 285);
         hold(p, true, 125);
       }
       hold(g.a, false, 120);
-    } else if (s === 3) {
+    } else if (isDriver(s)) {
       pick(g.pick);
       add(g.align, true, 280);
       hold(g.align, true, 190);
@@ -66,7 +66,7 @@ export class Rehearsal {
       hold(at(0), true, 150);
       for (let j = 1; j <= 28; j++) add(at((j * Math.PI) / 21), true, 68);
       hold(at((28 * Math.PI) / 21), false, 160);
-    } else if (s === 5) {
+    } else if (s === 'nail') {
       pick(g.pick);
       const hit = { x: g.seatedStrike.x - 10, y: g.seatedStrike.y };
       for (let n = 0; n < 3; n++) {
@@ -101,9 +101,9 @@ export class Rehearsal {
       return;
     this.last = t;
     const project = this.app.project(),
-      s = phase(project);
-    if (s === 6) return;
-    const key = s + '/' + targetIndex(project);
+      s = currentAction(project).kind;
+    if (s === 'done') return;
+    const key = project.step;
     if (key !== this.key || !this.queue.length) {
       if (key === this.key) this.completedPasses++;
       this.key = key;

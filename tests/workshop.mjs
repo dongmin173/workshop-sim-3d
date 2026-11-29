@@ -4,7 +4,13 @@ import {
   splitBoard,
   fresh,
   valid,
-  phase,
+  advance,
+  currentAction,
+  completed,
+  cutsMade,
+  restore,
+  save,
+  SAVE_KEY,
   Stroke,
   Turn,
   HammerStroke,
@@ -188,22 +194,46 @@ for (const size of [view, { w: 360, h: 480 }]) {
   assert.notDeepEqual(samples[0].marks[8], samples[1].marks[8]);
 }
 const p = fresh();
-assert(valid(p));
-assert.equal(phase(p), 0);
-p.cuts = 3;
-assert.equal(valid(p), false);
-p.stockPlaced = true;
-p.cuts = 5;
-p.placed = 5;
-p.screws.fill(180);
-p.back = true;
-p.nails.fill(3);
-assert(valid(p));
-assert.equal(phase(p), 6);
-p.nails[3] = 2;
-assert.equal(phase(p), 5);
-p.screws[1] = 5;
-assert.equal(valid(p), false);
-console.log(
-  'PASS · 재단 치수 / 진행 순서 / 톱 왕복 / 재추적 / 시계 방향 회전 / 망치 재장전 / 핀치',
-);
+const sequence = [
+  ['stock', 0], ...[0, 1, 2, 3, 4].map(i => ['cut', i]),
+  ...[0, 1, 2, 3].map(i => ['support', i]),
+  ['frame', 0], ['frame', 2], ['screw', 0], ['screw', 1],
+  ['frame', 4], ['screw', 2], ['screw', 3],
+  ['frame', 1], ...[4, 5, 6, 7].map(i => ['screw', i]),
+  ['stand', 0], ['back', 5], ...[0, 1, 2, 3].map(i => ['nail', i]), ['shelf', 3],
+];
+const storage = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: k => storage.get(k) ?? null,
+  setItem: (k, v) => storage.set(k, v),
+} });
+for (const [kind, index] of sequence) {
+  const action = currentAction(p);
+  assert.deepEqual([action.kind, action.index], [kind, index]);
+  assert.equal(completed(p, kind, index), false);
+  if (kind === 'nail') p.amount = 2;
+  if (kind === 'support' || kind === 'screw') p.amount = 87.5;
+  assert(valid(p));
+  save(p);
+  assert.deepEqual(restore(), p);
+  advance(p);
+  assert(completed(p, kind, index));
+  assert.equal(p.amount, 0);
+}
+assert.equal(currentAction(p).kind, 'done');
+assert.equal(cutsMade(p), 5);
+assert(!valid({ ...p, step: p.step + 1 }));
+assert(!valid({ ...fresh(), amount: 1 }));
+assert(!valid({ version: 2, step: 6, amount: 180 }));
+assert(!valid({ version: 2, step: 24, amount: 1.5 }));
+storage.delete(SAVE_KEY);
+const old = { version: 1, stockPlaced: true, cuts: 5, placed: 4, back: false };
+storage.set('one-board-workshop-v1', JSON.stringify(old));
+assert.equal(currentAction(restore()).kind, 'support');
+old.cuts = 3;
+storage.set('one-board-workshop-v1', JSON.stringify(old));
+assert.equal(cutsMade(restore()), 3);
+Object.assign(old, { cuts: 5, placed: 5, back: true, screws: Array(6).fill(180), nails: Array(4).fill(3) });
+storage.set('one-board-workshop-v1', JSON.stringify(old));
+assert.deepEqual(restore(), p);
+console.log('PASS · 재단 / 받침 나사 / 단계별 접합 / 세우기 / 보강판 / 선반 / 저장 복원 / 손동작');

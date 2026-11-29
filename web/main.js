@@ -4,7 +4,7 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=hand-cursor';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=frame-assembly';
 import {
   PARTS,
   STEPS,
@@ -16,8 +16,9 @@ import {
   fresh,
   restore,
   save,
-  phase,
-  targetIndex,
+  currentAction,
+  isDriver,
+  advance,
   workPoint,
 } from './workshop/project.js';
 const $ = (id) => document.getElementById(id);
@@ -236,10 +237,9 @@ function setText(id, str) {
   if (el.textContent !== str) el.textContent = str;
 }
 function updateUI() {
-  const s = phase(project),
-    i = targetIndex(project);
-  $('mode').textContent = working ? (s === 6 ? '작품 완성' : '작업 모드') : '공방 탐색';
-  const active = working && s < 6;
+  const { kind: s, stage, index: i } = currentAction(project);
+  $('mode').textContent = working ? (s === 'done' ? '작품 완성' : '작업 모드') : '공방 탐색';
+  const active = working && s !== 'done';
   const liveText = replay
     ? '시연 · 합성 손 좌표'
     : !active
@@ -255,66 +255,66 @@ function updateUI() {
   $('live').dataset.engine = hands.active ? (hands.worker ? 'worker' : 'main') : '';
   setText('live', liveText || '웹캠 대기');
   $('live').dataset.ok = active && (replay || cameraStatus === 'tracked') ? '1' : '0';
-  setText('step-count', Math.min(s, 6) + ' / 6');
+  setText('step-count', stage + ' / ' + STEPS.length);
   [...$('steps').children].forEach((li, j) => {
-    li.className = j < s ? 'done' : j === s ? 'current' : '';
-    li.firstChild.textContent = j < s ? '✓' : String(j + 1).padStart(2, '0');
+    li.className = j < stage ? 'done' : j === stage ? 'current' : '';
+    li.firstChild.textContent = j < stage ? '✓' : String(j + 1).padStart(2, '0');
   });
   let title, guide, button;
   if (!working) {
-    title = s === 6 ? '책장이 완성됐어요' : near ? '작업대에 도착했어요' : '작업대로 다가가세요';
+    title = s === 'done' ? '책장이 완성됐어요' : near ? '작업대에 도착했어요' : '작업대로 다가가세요';
     guide =
-      s === 6
+      s === 'done'
         ? '방향키와 마우스로 공방을 돌며 책장의 앞면과 뒷면을 살펴보세요.'
         : '방향키로 이동하고, 3D 화면을 클릭한 뒤 마우스로 둘러보세요.';
-    button = s === 6 ? '완성품 가까이 보기' : near ? 'E · 작업 시작' : '작업대로 이동 →';
-  } else if (s === 6) {
+    button = s === 'done' ? '완성품 가까이 보기' : near ? 'E · 작업 시작' : '작업대로 이동 →';
+  } else if (s === 'done') {
     title = '한 장으로 만든 책장';
-    guide = '부품 6개, 나사 6개, 못 4개를 모두 조립했어요.';
+    guide = '받침 나사 4개 위에 선반을 얹었어요. 틀은 나사 8개, 뒤쪽 보강판은 못 4개로 고정했어요.';
     button = '공방에서 둘러보기';
   } else {
-    const headings = [
-      '원판을 작업대에 놓으세요',
-      (PARTS[i]?.name || '') + ' 재단',
-      '' + (PARTS[i]?.name || '') + ' 놓기',
-      ['왼쪽', '오른쪽'][i < 3 ? 0 : 1] + ' 옆면 나사 조이기',
-      '뒤쪽 보강판 놓기',
-      '보강판에 못 박기',
-    ];
-    title =
-      headings[s] +
-      (s === 1
-        ? ' · ' + (i + 1) + '/5'
-        : s === 3
-          ? ' · ' + (i + 1) + '/6'
-          : s === 5
-            ? ' · ' + (i + 1) + '/4'
-            : '');
+    if (s === 'stock') title = '원판을 작업대에 놓으세요';
+    else if (s === 'cut') title = PARTS[i].name + ' 재단 · ' + (i + 1) + '/5';
+    else if (s === 'support')
+      title = PARTS[Math.floor(i / 2)].name + ' 안쪽에 받침 나사 조이기 · ' + (i + 1) + '/4';
+    else if (s === 'frame') title = ['ㄴ자', 'ㄷ자', 'ㅁ자'][stage - 3] + ' · ' + PARTS[i].name + ' 놓기';
+    else if (s === 'screw') {
+      const joint = ['왼쪽 바닥', '왼쪽 위', '오른쪽 바닥', '오른쪽 위'][Math.floor(i / 2)];
+      title = joint + ' 접합부 · ' + (i % 2 ? '위쪽' : '아래쪽') + ' 나사 조이기';
+    } else if (s === 'stand') title = 'ㅁ자 틀을 바로 세우세요';
+    else if (s === 'back') title = '뒤쪽 보강판 놓기';
+    else if (s === 'nail') title = '보강판에 못 박기 · ' + (i + 1) + '/4';
+    else title = '받침 나사 위에 중간 선반 얹기';
     if (gripPending) guide = '손을 쥔 채 잡기 표시로 이동하세요.';
-    else if (s === 0 || s === 2 || s === 4)
-      guide = held
-        ? station.canPlace()
-          ? '손을 펴서 판자를 놓으세요.'
-          : '판자를 반투명 윤곽에 맞춰 옮기세요.'
+    else if (station.moving) {
+      if (s === 'stand') guide = held
+        ? station.canPlace() ? '손을 펴서 틀을 세워 두세요.' : '윗판을 잡은 손을 세워진 윤곽까지 들어 올리세요.'
+        : '윗판의 집기 표시에서 주먹을 쥐세요.';
+      else if (s === 'shelf') guide = held
+        ? station.canPlace() ? '손을 펴서 네 받침 위에 선반을 내려놓으세요.' : '선반을 책장 앞에서 안쪽의 받침 높이로 옮기세요.'
+        : '중간 선반을 집으세요.';
+      else guide = held
+        ? station.canPlace() ? '손을 펴서 판자를 놓으세요.' : '판자를 반투명 윤곽에 맞춰 옮기세요.'
         : '판자 위에서 주먹을 쥐거나 엄지와 검지를 맞대세요.';
+    }
     else if (!held && !latched) guide = '공구 손잡이 위에서 주먹을 쥐거나 엄지와 검지를 맞대세요.';
-    else if (s === 1)
+    else if (s === 'cut')
       guide =
         '톱을 ' +
         (saw.arrivals % 2 ? 'B까지 미세요.' : 'A로 가져오세요.') +
         '   왕복 ' +
         saw.rounds +
         ' / 2';
-    else if (s === 3)
+    else if (isDriver(s))
       guide = !latched
         ? '손을 빈 원으로 옮겨 드라이버 끝을 나사에 맞추세요.'
         : held
           ? '원 둘레를 따라 시계 방향으로 돌리세요. 다시 잡아 이어갈 수 있어요.'
           : '원 오른쪽 점에서 다시 집고 시계 방향으로 돌리세요.';
-    else if (s === 5)
+    else if (s === 'nail')
       guide =
         (hammer.armed ? '망치를 왼쪽으로 밀어 못을 치세요.' : '망치를 오른쪽 점선까지 당기세요.') +
-        '   ' + project.nails[i] + ' / 3타';
+        '   ' + project.amount + ' / 3타';
     if (info) guide = info;
     if (!replay && cameraStatus === 'missing')
       guide = '손을 카메라 안에 다시 보여 주세요. 손을 편 뒤 다시 집으세요.';
@@ -323,8 +323,8 @@ function updateUI() {
   }
   setText(
     'eyebrow',
-    working && s < 6
-      ? '단계 ' + String(s + 1).padStart(2, '0') + '  /  06'
+    working && s !== 'done'
+      ? '단계 ' + String(stage + 1).padStart(2, '0') + '  /  ' + String(STEPS.length).padStart(2, '0')
       : working
         ? '제작 완료'
         : '공방 탐색',
@@ -349,7 +349,7 @@ function enter() {
   workView = null;
   renew(null, true);
   sound.resume();
-  if (phase(project) !== 6 && !replay) hands.start();
+  if (currentAction(project).kind !== 'done' && !replay) hands.start();
 }
 function leave() {
   if (!working) return;
@@ -364,12 +364,12 @@ function leave() {
   near = proximity();
   updateUI();
 }
-function complete(edit, role, cutFrom = null) {
-  edit();
+function complete(role, cutFrom = null) {
+  advance(project);
   persist();
   play(role);
   renew(cutFrom);
-  if (phase(project) === 6) {
+  if (currentAction(project).kind === 'done') {
     finishedAt = performance.now();
     hands.stop();
     cameraStatus = 'idle';
@@ -381,7 +381,7 @@ function complete(edit, role, cutFrom = null) {
 function input(pt, marks, width, height) {
   const now = performance.now();
   lastSample = now;
-  if (!working || phase(project) === 6) return;
+  if (!working || currentAction(project).kind === 'done') return;
   if (!pt) {
     if (point || previousDown) interruptInput();
     cameraStatus = 'missing';
@@ -415,10 +415,10 @@ function input(pt, marks, width, height) {
     if (station.moving && (nearGrip || station.canGrab(p))) {
       const on = station.onPlane(p);
       if (on) {
-        grabOffset = station.moving.position.clone().sub(on);
+        grabOffset = station.dragPosition().sub(on);
         held = true;
       }
-    } else if (!station.moving && (nearGrip || (s === 3 && latched && distance(p, g.c) < g.r * 1.65))) {
+    } else if (!station.moving && (nearGrip || (isDriver(s) && latched && distance(p, g.c) < g.r * 1.65))) {
       held = true;
       play('select');
     }
@@ -427,53 +427,49 @@ function input(pt, marks, width, height) {
   if (held && station.moving) {
     if (pt.down) {
       const on = station.onPlane(p);
-      if (on && grabOffset) station.moving.position.copy(on.add(grabOffset));
+      if (on && grabOffset) station.drag(on.add(grabOffset));
     } else if (release) {
       if (station.canPlace()) {
-        complete(() => {
-          if (s === 0) project.stockPlaced = true;
-          else if (s === 2) project.placed++;
-          else project.back = true;
-        }, 'wood');
+        complete('wood');
         return;
       }
-      info = '조금 더 가까이 놓아 주세요. 판자를 다시 집을 수 있어요.';
+      info = s === 'stand'
+        ? '윗판을 다시 집고 세워진 윤곽까지 들어 올리세요.'
+        : '조금 더 가까이 놓아 주세요. 판자를 다시 집을 수 있어요.';
     }
-  } else if (held && pt.down && s === 1) {
+  } else if (held && pt.down && s === 'cut') {
     if (saw.update(p, g.a, g.b, Math.max(34, distance(g.a, g.b) * 0.5))) {
       if (saw.arrivals > 1) play('saw');
       if (saw.done) {
         const x = station.cutX;
-        complete(() => project.cuts++, 'wood', { x });
+        complete('wood', { x });
         return;
       }
     }
-  } else if (held && pt.down && s === 3) {
+  } else if (held && pt.down && isDriver(s)) {
     if (!latched && distance(p, g.align) < Math.max(20, g.r * 0.38)) {
       latched = true;
       play('select');
       turn.reset();
     } else if (latched) {
-      const i = station.idx,
-        old = project.screws[i],
+      const old = project.amount,
         value = Math.min(180, old + turn.update(p, g.c, g.r));
       if (value > old) {
-        project.screws[i] = value;
+        project.amount = value;
         station.hardware.update(value / 180);
-        persist();
         if (Math.floor(value / 45) > Math.floor(old / 45)) play('driver');
         if (value === 180) {
-          complete(() => {}, 'wood');
+          complete('wood');
           return;
         }
+        persist();
       }
     }
-  } else if (held && pt.down && s === 5 && hammer.update(p, g.strike, g.pull, g.tolerance)) {
-    const i = station.idx;
-    project.nails[i]++;
-    station.hardware.update(project.nails[i] / 3);
-    if (project.nails[i] === 3) {
-      complete(() => {}, 'hammer');
+  } else if (held && pt.down && s === 'nail' && hammer.update(p, g.strike, g.pull, g.tolerance)) {
+    project.amount++;
+    station.hardware.update(project.amount / 3);
+    if (project.amount === 3) {
+      complete('hammer');
       return;
     }
     persist();
@@ -485,7 +481,7 @@ function input(pt, marks, width, height) {
     turn.reset();
     hammer.armed = false;
     gripPending = false;
-    if (s === 1) saw.suspend();
+    if (s === 'cut') saw.suspend();
   }
   updateUI();
 }
@@ -529,7 +525,7 @@ function walk(dt) {
 $('action').onclick = () => {
   sound.resume();
   if (working) leave();
-  else if (near || phase(project) === 6) enter();
+  else if (near || currentAction(project).kind === 'done') enter();
   else wantsWalk = true;
 };
 world.onpointerdown = (e) => {
@@ -617,11 +613,8 @@ $('quality').onchange = (e) => {
   resize();
 };
 $('reset-stage').onclick = () => {
-  if (!working || phase(project) === 6) return;
-  const s = phase(project),
-    i = targetIndex(project);
-  if (s === 3) project.screws[i] = 0;
-  if (s === 5) project.nails[i] = 0;
+  if (!working || currentAction(project).kind === 'done') return;
+  project.amount = 0;
   persist();
   renew(null, true);
   $('settings').close();
@@ -700,7 +693,7 @@ function frame(t) {
     hands.pinch.reset();
     input(null);
   }
-  if (replay && working && phase(project) === 6 && !movingCamera && finishedAt) {
+  if (replay && working && currentAction(project).kind === 'done' && !movingCamera && finishedAt) {
     const aim = workView.aim,
       base = targetView.pos.clone().sub(aim);
     base.applyAxisAngle(new T.Vector3(0, 1, 0), Math.max(0, t - finishedAt - 800) * 0.00047);

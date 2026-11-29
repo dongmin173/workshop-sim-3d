@@ -11,11 +11,41 @@ export const PARTS = [
 export const STEPS = [
   '원판 놓기',
   '판자 자르기',
-  '책장 틀 조립',
-  '나사 조이기',
-  '보강판 놓기',
-  '못 박기',
+  '선반 받침 나사 조이기',
+  'ㄴ자 조립 · 나사 2개',
+  'ㄷ자 조립 · 나사 2개',
+  'ㅁ자 조립 · 나사 4개',
+  '책장 틀 세우기',
+  '뒤쪽 보강판 고정',
+  '중간 선반 얹기',
 ];
+
+// Part indices follow the cut list. Each joint is fastened before the next board is added.
+const actions = [];
+function add(stage, kind, ...indices) {
+  for (const index of indices) actions.push({ stage, kind, index });
+}
+add(0, 'stock', 0);
+add(1, 'cut', 0, 1, 2, 3, 4);
+add(2, 'support', 0, 1, 2, 3);
+add(3, 'frame', 0, 2);
+add(3, 'screw', 0, 1);
+add(4, 'frame', 4);
+add(4, 'screw', 2, 3);
+add(5, 'frame', 1);
+add(5, 'screw', 4, 5, 6, 7);
+add(6, 'stand', 0);
+add(7, 'back', 5);
+add(7, 'nail', 0, 1, 2, 3);
+add(8, 'shelf', 3);
+const done = { stage: STEPS.length, kind: 'done', index: 0 };
+export const currentAction = (p) => actions[p.step] ?? done;
+export const isDriver = (kind) => kind === 'support' || kind === 'screw';
+export const cutsMade = (p) => clamp(p.step - 1, 0, 5);
+export function completed(p, kind, index = 0) {
+  const step = actions.findIndex((a) => a.kind === kind && a.index === index);
+  return step >= 0 && p.step > step;
+}
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 // All lengths and offsets in the cut list are integer millimetres.
@@ -37,73 +67,38 @@ export function cutList(count) {
   return { pieces, stock };
 }
 export function fresh() {
-  return {
-    version: 1,
-    stockPlaced: false,
-    cuts: 0,
-    placed: 0,
-    screws: Array(6).fill(0),
-    back: false,
-    nails: Array(4).fill(0),
-  };
+  return { version: 2, step: 0, amount: 0 };
 }
-export function phase(p) {
-  if (!p.stockPlaced) return 0;
-  if (p.cuts < 5) return 1;
-  if (p.placed < 5) return 2;
-  if (p.screws.some((x) => x < 180)) return 3;
-  if (!p.back) return 4;
-  return p.nails.some((x) => x < 3) ? 5 : 6;
-}
-export function targetIndex(p) {
-  switch (phase(p)) {
-    case 1:
-      return p.cuts;
-    case 2:
-      return p.placed;
-    case 3:
-      return p.screws.findIndex((x) => x < 180);
-    case 4:
-      return 5;
-    case 5:
-      return p.nails.findIndex((x) => x < 3);
-    default:
-      return 0;
-  }
+export function advance(p) {
+  if (p.step < actions.length) p.step++;
+  p.amount = 0;
 }
 export function valid(p) {
-  const integerIn = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
-  const seq = (a, n, max, integers) =>
-    Array.isArray(a) &&
-    a.length === n &&
-    a.every(
-      (v, i) =>
-        Number.isFinite(v) &&
-        v >= 0 &&
-        v <= max &&
-        (!integers || Number.isInteger(v)) &&
-        (i === 0 || a[i - 1] === max || v === 0),
-    );
-  return (
-    p?.version === 1 &&
-    typeof p.stockPlaced === 'boolean' &&
-    typeof p.back === 'boolean' &&
-    integerIn(p.cuts, 5) &&
-    integerIn(p.placed, 5) &&
-    seq(p.screws, 6, 180, false) &&
-    seq(p.nails, 4, 3, true) &&
-    (p.stockPlaced || !p.cuts) &&
-    (p.cuts === 5 || !p.placed) &&
-    (p.placed === 5 || !p.screws[0]) &&
-    (!p.back || p.screws[5] === 180) &&
-    (p.back || !p.nails[0])
-  );
+  if (p?.version !== 2 || !Number.isInteger(p.step) || p.step < 0 || p.step > actions.length)
+    return false;
+  const { kind } = currentAction(p);
+  if (isDriver(kind)) return Number.isFinite(p.amount) && p.amount >= 0 && p.amount < 180;
+  if (kind === 'nail') return Number.isInteger(p.amount) && p.amount >= 0 && p.amount < 3;
+  return p.amount === 0;
 }
-export const SAVE_KEY = 'one-board-workshop-v1';
+export const SAVE_KEY = 'one-board-workshop-v2';
 export function restore() {
   try {
-    const p = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (valid(p)) return p;
+    const saved = localStorage.getItem(SAVE_KEY);
+    if (saved !== null) {
+      const p = JSON.parse(saved);
+      return valid(p) ? p : fresh();
+    }
+    const old = JSON.parse(localStorage.getItem('one-board-workshop-v1'));
+    if (old?.version === 1 && old.stockPlaced === true && Number.isInteger(old.cuts) &&
+        old.cuts >= 0 && old.cuts <= 5) {
+      const p = fresh();
+      p.step = 1 + old.cuts;
+      if (old.cuts === 5 && old.placed === 5 && old.back === true &&
+          old.screws?.length === 6 && old.screws.every((v) => v === 180) &&
+          old.nails?.length === 4 && old.nails.every((v) => v === 3)) p.step = actions.length;
+      return p;
+    }
   } catch {}
   return fresh();
 }

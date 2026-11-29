@@ -1,3 +1,5 @@
+import { isDriver } from './project.js';
+
 const DARK = '#213f34',
   MINT = '#e3ffdb',
   GOLD = '#ffc775',
@@ -73,7 +75,7 @@ export function drawGuides(
       text(
         ctx,
         { x: benchPoint.x + 48, y: benchPoint.y - 31 },
-        s === 6 ? '완성한 책장' : near ? 'E · 작업 시작' : '작업대',
+        s === 'done' ? '완성한 책장' : near ? 'E · 작업 시작' : '작업대',
       );
     }
     return;
@@ -87,7 +89,7 @@ export function drawGuides(
     };
     text(ctx, p, item.name + ' · ' + item.length + ' mm', WHITE, '#80502e');
   }
-  if (s === 6) return;
+  if (s === 'done') return;
   if (g.item) {
     arrow(ctx, g.item, g.dest, DARK);
     if (!held) {
@@ -99,14 +101,14 @@ export function drawGuides(
     if (!held || !same)
       text(ctx, { x: g.item.x, y: g.item.y - 25 }, held ? '이동 중' : '집기', WHITE, '#744522');
     const ready = held && station.canPlace();
-    text(ctx, { x: g.dest.x, y: g.dest.y + 25 }, ready ? '손 펴기' : '놓을 자리', ready ? DARK : WHITE, ready ? MINT : DARK);
+    text(ctx, { x: g.dest.x, y: g.dest.y + 25 }, ready ? '손 펴기' : s === 'stand' ? '세울 자리' : '놓을 자리', ready ? DARK : WHITE, ready ? MINT : DARK);
   } else if (g.pick) {
     if (!held && !latched) {
       circle(ctx, g.pick, g.pickRadius, '#213f3480');
       marker(ctx, g.pick, GOLD);
       text(ctx, { x: g.pick.x, y: g.pick.y + 23 }, '손잡이 집기', WHITE, '#744522');
     }
-    if (s === 1) {
+    if (s === 'cut') {
       line(ctx, g.a, g.b, DARK, 6);
       line(ctx, g.a, g.b, GOLD, 2.5, [6, 4]);
       for (const [pos, tag] of [
@@ -118,7 +120,7 @@ export function drawGuides(
         text(ctx, { x: pos.x - 18, y: pos.y }, tag, next ? DARK : WHITE, next ? MINT : DARK);
       }
       if (held) text(ctx, { x: g.a.x - 66, y: (g.a.y + g.b.y) / 2 }, rounds + ' / 2 왕복');
-    } else if (s === 3) {
+    } else if (isDriver(s)) {
       if (held && !latched) {
         circle(ctx, g.align, 14, MINT);
         arrow(ctx, point || g.pick, g.align, DARK);
@@ -131,7 +133,7 @@ export function drawGuides(
         ctx.beginPath();
         ctx.arc(g.c.x, g.c.y, g.r, -1.35, 1.04);
         ctx.stroke();
-        const degrees = station.p.screws[station.idx];
+        const degrees = station.p.amount;
         if (degrees > 0) {
           ctx.strokeStyle = MINT;
           ctx.lineWidth = 4;
@@ -148,7 +150,7 @@ export function drawGuides(
           { x: g.c.x, y: g.c.y + g.r + 21 },
           Math.round(degrees) + '° / 180°',
         );
-      } else text(ctx, { x: g.c.x - 32, y: g.c.y - 24 }, held ? '끝 맞추기' : '나사');
+      } else text(ctx, { x: g.c.x - 32, y: g.c.y - 24 }, held ? '끝 맞추기' : s === 'support' ? '받침 나사' : '나사');
     } else {
       circle(ctx, g.c, 9, GOLD);
       if (held) {
@@ -159,7 +161,7 @@ export function drawGuides(
         arrow(ctx, hammerArmed ? back : strike, hammerArmed ? strike : back, DARK);
         text(ctx, { x: back.x, y: back.y + 30 }, '당기기');
         text(ctx, { x: strike.x, y: strike.y + 30 }, '타격');
-        text(ctx, { x: g.c.x, y: g.c.y - 24 }, station.p.nails[station.idx] + ' / 3타');
+        text(ctx, { x: g.c.x, y: g.c.y - 24 }, station.p.amount + ' / 3타');
       }
     }
   }

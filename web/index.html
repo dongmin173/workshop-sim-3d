@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#183e33" />
     <title>한 장 공방 · 3D 목공 시뮬레이터</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./workshop/style.css?v=hand-cursor" />
+    <link rel="stylesheet" href="./workshop/style.css?v=frame-assembly" />
     <script type="importmap">
       {
         "imports": {
           "three": "./vendor/three/three.module.min.js",
-          "./workshop/project.js": "./workshop/project.js?v=work-point",
-          "./workshop/station.js": "./workshop/station.js?v=can-place",
-          "./workshop/replay.js": "./workshop/replay.js?v=hand-pose"
+          "./workshop/project.js": "./workshop/project.js?v=frame-assembly",
+          "./workshop/station.js": "./workshop/station.js?v=frame-assembly",
+          "./workshop/replay.js": "./workshop/replay.js?v=frame-assembly"
         }
       }
     </script>
@@ -68,7 +68,7 @@
         </div>
         <div class="progress-title">
           <h3>제작 순서</h3>
-          <span id="step-count">0 / 6</span>
+          <span id="step-count">0 / 9</span>
         </div>
         <ol id="steps"></ol>
         <div class="material"><span>시작 재료</span><strong>2,140 × 180 × 15 mm</strong></div>
@@ -108,7 +108,7 @@
     </script>
     <script type="module">
       if (location.protocol !== 'file:') {
-        import('./main.js?v=startup-feedback').catch((error) => {
+        import('./main.js?v=frame-assembly').catch((error) => {
           console.error('Workshop startup failed', error);
           const alert = document.getElementById('load-error');
           if (!alert.hidden) return;

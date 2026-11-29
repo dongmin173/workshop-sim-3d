@@ -509,8 +509,8 @@ dialog button {
     flex-direction: column;
   }
   #workarea {
-    height: 74dvh;
-    min-height: 350px;
+    /* Wrapped gesture instructions must not move a target under the player's hand. */
+    grid-template-rows: max(266px, calc(74dvh - 100px)) auto;
   }
   .dock {
     min-height: 84px;

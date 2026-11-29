@@ -281,36 +281,41 @@ export function buildRoom(scene, grain) {
   vise.rotation.x = Math.PI / 2;
   const rod = cylinder(g, -0.74, 0.78, 0.676, 0.009, 0.009, 0.2, brass);
   rod.rotation.z = 0.35;
-  // Round bench-dog holes and a pair of shallow hardware trays sit beyond the cut line.
+  // Round bench-dog holes and three shallow hardware trays sit beyond the cut line.
   for (const x of [-1.12, -0.9, -0.68, -0.46, -0.24, -0.02, 0.2, 0.42, 0.64, 0.86, 1.08])
     cylinder(g, x, TOP + 0.0008, 0.43, 0.013, 0.013, 0.0015, dark, 12);
-  for (let j = 0; j < 2; j++) {
-    const x = 0.84 + j * 0.245,
+  const trays = [
+    { type: 'screw', count: 8, shaft: 0.037, radius: 0.008, head: 0.004, material: brass },
+    { type: 'nail', count: 4, shaft: 0.049, radius: 0.005, head: 0.004, material: iron },
+    { type: 'support', count: 4, shaft: 0.012, radius: 0.006, head: 0.014, material: iron },
+  ];
+  for (const [j, tray] of trays.entries()) {
+    const x = 0.60 + j * 0.245,
       z = -0.38;
     box(g, x, TOP + 0.008, z, 0.22, 0.016, 0.185, dark);
     for (const sign of [-1, 1]) {
       box(g, x + sign * 0.107, TOP + 0.026, z, 0.009, 0.035, 0.185, pine);
       box(g, x, TOP + 0.026, z + sign * 0.089, 0.22, 0.035, 0.008, pine);
     }
-    for (let i = 0; i < (j ? 4 : 6); i++) {
-      const px = x - 0.068 + (i % 3) * 0.062,
-        pz = z - 0.038 + Math.floor(i / 3) * 0.08;
-      const sh = cylinder(g, px, TOP + 0.022, pz, 0.002, 0.002, j ? 0.049 : 0.037, iron, 6);
+    for (let i = 0; i < tray.count; i++) {
+      const px = x - 0.075 + (i % 4) * 0.049,
+        pz = z - 0.038 + Math.floor(i / 4) * 0.08;
+      const sh = cylinder(g, px, TOP + 0.022, pz, 0.002, 0.002, tray.shaft, iron, 6);
       sh.rotation.x = 1.4;
       sh.rotation.z = 0.25;
       const hd = cylinder(
         g,
         px,
         TOP + 0.024,
-        pz + 0.018,
-        j ? 0.005 : 0.008,
-        j ? 0.005 : 0.008,
-        0.004,
-        j ? iron : brass,
+        pz + (tray.shaft + tray.head) / 2,
+        tray.radius,
+        tray.radius,
+        tray.head,
+        tray.material,
         8,
       );
       hd.rotation.x = 1.4;
-      sh.userData.supply = hd.userData.supply = { type: j ? 'nail' : 'screw', i };
+      sh.userData.supply = hd.userData.supply = { type: tray.type, i };
     }
   }
   // Two task lights and a side cabinet.
