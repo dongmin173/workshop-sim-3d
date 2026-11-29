@@ -36,7 +36,7 @@ export class Rehearsal {
   }
   makeQueue(s, g) {
     const seq = [];
-    const add = (p, down, ms) => seq.push({ p: { ...p }, down, ms });
+    const add = (p, down, ms, indexBent) => seq.push({ p: { ...p }, down, ms, indexBent });
     const hold = (p, down, ms) => {
       add(p, down, ms);
     };
@@ -45,7 +45,18 @@ export class Rehearsal {
       hold(p, false, 150);
       hold(p, true, 190);
     };
-    if (g.item) {
+    if (g.drillStage) {
+      if (g.drillStage === 'direction' || g.drillStage === 'trigger') {
+        add(g.pick, true, 440, false);
+        add(g.pick, true, g.drillStage === 'trigger' ? 2600 : 220, true);
+      } else {
+        pick(g.pick);
+        if (g.dest) {
+          add(g.dest, true, 620);
+          hold(g.dest, true, 250);
+        }
+      }
+    } else if (g.item) {
       pick(g.item);
       add(g.dest, true, 570);
       hold(g.dest, true, 240);
@@ -79,14 +90,15 @@ export class Rehearsal {
     }
     return seq;
   }
-  sample(p, down, t) {
+  sample(p, down, t, indexBent) {
     const { w, h } = this.app.station.size;
     if (!w || !h) return;
     const x = 0.9 - (0.8 * p.x) / w,
       y = 0.1 + (0.8 * p.y) / h,
       scale = Math.min(w, h) * 0.026;
     const marks = OPEN_HAND.map((open, i) => {
-      const [dx, dy] = (down && CLOSED_HAND.get(i)) || open;
+      const folded = i >= 6 && i <= 8 && indexBent !== undefined ? indexBent : down;
+      const [dx, dy] = (folded && CLOSED_HAND.get(i)) || open;
       return { x: x + (dx * scale) / w, y: y + (dy * scale) / h, z: 0 };
     });
     this.app.input(this.pinch.read(marks, w, h, t), marks, w, h);
@@ -103,7 +115,7 @@ export class Rehearsal {
     const project = this.app.project(),
       s = currentAction(project).kind;
     if (s === 'done') return;
-    const key = project.step;
+    const key = project.step + '/' + (this.app.station.drill?.stage || 'manual');
     if (key !== this.key || !this.queue.length) {
       if (key === this.key) this.completedPasses++;
       this.key = key;
@@ -121,7 +133,7 @@ export class Rehearsal {
       x: this.previous.x + (next.p.x - this.previous.x) * k,
       y: this.previous.y + (next.p.y - this.previous.y) * k,
     };
-    this.sample(pt, next.down, t);
+    this.sample(pt, next.down, t, next.indexBent);
     if (a === 1) {
       this.queue.shift();
       this.previous = next.p;

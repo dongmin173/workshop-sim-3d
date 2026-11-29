@@ -110,6 +110,41 @@ export function save(p) {
 
 // Input uses CSS pixels relative to the 3D viewport, with y increasing downwards.
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// The drill switch is independent of the palm grip. Arm it with a straight
+// index finger and keep it pressed until the finger straightens again.
+export class IndexTrigger {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.armed = false;
+    this.down = false;
+  }
+  read(marks, width, height) {
+    const joints = marks?.slice(5, 9);
+    if (joints?.length !== 4 || !width || !height) {
+      this.reset();
+      return false;
+    }
+    const length = (a, b) => Math.hypot((a.x - b.x) * width, (a.y - b.y) * height,
+      ((a.z ?? 0) - (b.z ?? 0)) * width);
+    const [base, pip, dip, tip] = joints;
+    const bones = length(base, pip) + length(pip, dip) + length(dip, tip);
+    if (!(bones > 3)) {
+      this.reset();
+      return false;
+    }
+    const reach = length(base, tip) / bones;
+    if (reach >= 0.9) {
+      this.armed = true;
+      this.down = false;
+    } else if (this.armed && reach <= 0.74) {
+      this.armed = false;
+      this.down = true;
+    }
+    return this.down;
+  }
+}
 export function workPoint(point, { w, h }, cameraWidth, cameraHeight) {
   const scale = Math.max(w / Math.max(1, cameraWidth), h / Math.max(1, cameraHeight));
   return {

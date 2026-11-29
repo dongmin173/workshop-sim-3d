@@ -90,7 +90,23 @@ export function drawGuides(
     text(ctx, p, item.name + ' · ' + item.length + ' mm', WHITE, '#80502e');
   }
   if (s === 'done') return;
-  if (g.item) {
+  if (g.drillStage) {
+    const dragging = station.drill.dragging;
+    if (g.dest) {
+      const aligning = g.drillStage === 'align';
+      const from = aligning ? g.tip : g.pick, to = aligning ? g.hole : g.dest;
+      arrow(ctx, from, to, DARK);
+      circle(ctx, to, aligning ? 8 : 13, MINT);
+      text(ctx, { x: to.x, y: to.y + 24 }, g.target);
+    }
+    if (g.drillStage === 'trigger') {
+      const percent = Math.floor(station.p.amount / 180 * 100);
+      text(ctx, { x: g.pick.x, y: g.pick.y - 28 }, g.label + ' · ' + percent + '%');
+    } else if (!dragging) {
+      circle(ctx, g.pick, 12, GOLD);
+      text(ctx, { x: g.pick.x, y: g.pick.y - 23 }, g.label, WHITE, '#744522');
+    }
+  } else if (g.item) {
     arrow(ctx, g.item, g.dest, DARK);
     if (!held) {
       circle(ctx, g.item, g.pickRadius, '#213f3480');

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mouseRay } from '../physics.js';
 import { TOP, buildRoom, woodTexture, tool } from './scenery.js';
+import { Drill } from './drill.js';
 import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp } from './project.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -85,6 +86,16 @@ function mountedFastener(kind, i, amount, owner) {
   const shank = new T.Mesh(new T.CylinderGeometry(0.0022, 0.0016, travel, 10), zinc);
   shank.position.y = -bodyLength - travel / 2;
   g.add(shank);
+  if (screw) {
+    const turns = travel / 0.0038;
+    const path = new T.Curve();
+    path.getPoint = (t, point = V()) => {
+      const angle = t * turns * 2 * Math.PI;
+      const radius = 0.0022 - 0.0006 * t;
+      return point.set(radius * Math.cos(angle), -bodyLength - t * travel, radius * Math.sin(angle));
+    };
+    g.add(new T.Mesh(new T.TubeGeometry(path, Math.ceil(turns * 12), 0.00065, 5, false), metal));
+  }
   const head = new T.Mesh(
     new T.CylinderGeometry(headR, pin ? headR : headR * 0.9, bodyLength, 16),
     screw ? metal : zinc,
@@ -100,10 +111,10 @@ function mountedFastener(kind, i, amount, owner) {
     }
   }
   const base = new T.Quaternion().setFromUnitVectors(V(0, 1, 0), normal);
-  function update(value) {
+  function update(value, angle = -value * Math.PI) {
     g.position.copy(p).addScaledVector(normal, bodyLength + (1 - value) * travel);
     g.quaternion.copy(base);
-    if (screw) g.rotateY(-value * Math.PI);
+    if (screw) g.rotateY(angle);
   }
   update(amount);
   owner.add(g);
@@ -137,6 +148,7 @@ export class Station {
       if (obj.userData.supply) this.supplies.push(obj);
     });
     this.tools = { saw: tool('saw'), driver: tool('driver'), hammer: tool('hammer') };
+    this.drill = new Drill(this);
     for (const t of Object.values(this.tools)) {
       scene.add(t);
       t.visible = false;
@@ -166,7 +178,7 @@ export class Station {
       V(),
     );
   }
-  reset(p, working, cutFrom = null) {
+  reset(p, working, cutFrom = null, powered = false) {
     // Retire only dynamic geometry. Shared timber and hardware materials stay cached.
     this.group.traverse((o) => {
       if (o.isLineSegments || (o.material?.isMeshBasicMaterial && o.material !== slot))
@@ -184,6 +196,7 @@ export class Station {
     this.moving = this.ghost = this.hardware = this.activeTool = null;
     this.startRotation = null;
     this.cutX = null;
+    this.drill.hide();
     for (const t of Object.values(this.tools)) t.visible = false;
     const frame = new T.Group();
     this.frame = frame;
@@ -275,7 +288,9 @@ export class Station {
         this.group.add(ghost);
       }
     }
-    if (working) {
+    if (working && powered && isDriver(this.s)) {
+      this.drill.begin(this.hardware, p.amount);
+    } else if (working) {
       const name = isDriver(this.s) ? 'driver' : { cut: 'saw', nail: 'hammer' }[this.s];
       this.activeTool = this.tools[name];
       if (this.activeTool) this.activeTool.visible = true;
@@ -353,6 +368,8 @@ export class Station {
       dir = V(0.08, 1, 0.34);
       span = right - left + 0.22;
       vertical = near - far + 0.24;
+    } else if (this.drill.stage) {
+      ({ aim, dir, span, vertical } = this.drill.view());
     } else if (isDriver(s)) {
       aim = this.hardware.p.clone();
       dir = this.hardware.normal.clone().add(V(0.08, 0.55, 0.4));
@@ -388,6 +405,7 @@ export class Station {
     return this.moving && this.moving.position.distanceTo(this.target) <= 0.03;
   }
   guides() {
+    if (this.drill.stage) return this.drill.guides();
     const { w, h } = this.size;
     const pickRadius = Math.max(46, Math.min(72, h * 0.1));
     if (this.moving)

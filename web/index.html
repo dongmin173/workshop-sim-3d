@@ -6,14 +6,15 @@
     <meta name="theme-color" content="#183e33" />
     <title>한 장 공방 · 3D 목공 시뮬레이터</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./workshop/style.css?v=frame-assembly" />
+    <link rel="stylesheet" href="./workshop/style.css?v=cordless-drill" />
     <script type="importmap">
       {
         "imports": {
           "three": "./vendor/three/three.module.min.js",
-          "./workshop/project.js": "./workshop/project.js?v=frame-assembly",
-          "./workshop/station.js": "./workshop/station.js?v=frame-assembly",
-          "./workshop/replay.js": "./workshop/replay.js?v=frame-assembly"
+          "./workshop/project.js": "./workshop/project.js?v=cordless-drill",
+          "./workshop/scenery.js": "./workshop/scenery.js?v=cordless-drill",
+          "./workshop/station.js": "./workshop/station.js?v=cordless-drill",
+          "./workshop/replay.js": "./workshop/replay.js?v=cordless-drill"
         }
       }
     </script>
@@ -38,6 +39,7 @@
           <div class="view-tags">
             <span id="mode">공방 탐색</span><span id="live">웹캠 대기</span>
           </div>
+          <button id="power-tool" type="button" hidden>전동 도구 사용 · 전동 드릴</button>
           <div id="preview" hidden>
             <video id="camera" muted playsinline></video><canvas id="skeleton"></canvas>
           </div>
@@ -108,7 +110,7 @@
     </script>
     <script type="module">
       if (location.protocol !== 'file:') {
-        import('./main.js?v=frame-assembly').catch((error) => {
+        import('./main.js?v=cordless-drill').catch((error) => {
           console.error('Workshop startup failed', error);
           const alert = document.getElementById('load-error');
           if (!alert.hidden) return;

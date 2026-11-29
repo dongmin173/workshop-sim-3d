@@ -15,10 +15,25 @@ import {
   Turn,
   HammerStroke,
   Pinch,
+  IndexTrigger,
   distance,
   workPoint,
 } from '../web/workshop/project.js';
 import { Rehearsal } from '../web/workshop/replay.js';
+// Straighten only the index finger while the other fingers keep gripping the drill.
+{
+  const trigger = new IndexTrigger(), readings = [];
+  const demo = new Rehearsal({
+    station: { size: { w: 620, h: 420 } },
+    input: (pt, marks, w, h) => readings.push(trigger.read(marks, w, h)),
+  });
+  for (const [i, bent] of [true, false, true, true, false, true].entries())
+    demo.sample({ x: 250, y: 200 }, true, 60 * i, bent);
+  assert.deepEqual(readings, [false, false, true, true, false, true]);
+  assert.equal(trigger.read(null, 620, 420), false);
+  demo.sample({ x: 250, y: 200 }, true, 400, true);
+  assert.equal(readings.at(-1), false);
+}
 const model = cutList(5);
 assert.deepEqual(
   model.pieces.map((p) => p.length),

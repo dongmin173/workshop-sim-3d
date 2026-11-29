@@ -118,6 +118,34 @@ export function tool(type) {
   }
   return g;
 }
+// The bit tip is the origin. Local +Y runs back along the spindle, +X along the grip.
+export function cordlessDrill() {
+  const body = new T.Group(), spindle = new T.Group(), battery = new T.Group();
+  body.add(spindle);
+  cylinder(spindle, 0, 0.012, 0, 0.0028, 0.0016, 0.024, iron, 6);
+  cylinder(spindle, 0, 0.034, 0, 0.014, 0.008, 0.02, dark, 12);
+  cylinder(spindle, 0, 0.05, 0, 0.019, 0.014, 0.014, iron, 16);
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI * i / 4;
+    box(spindle, Math.cos(a) * 0.016, 0.05, Math.sin(a) * 0.016, 0.004, 0.011, 0.004, dark);
+  }
+  cylinder(body, 0, 0.09, 0, 0.024, 0.022, 0.069, orange, 20);
+  cylinder(body, 0, 0.127, 0, 0.022, 0.024, 0.009, dark);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 3; j++)
+      box(body, 0, 0.104 + j * 0.006, side * 0.023, 0.015, 0.0025, 0.002, dark);
+  }
+  const grip = box(body, 0.048, 0.1, 0, 0.069, 0.023, 0.031, dark);
+  grip.rotation.z = 0.12;
+  const trigger = box(body, 0.032, 0.082, 0, 0.013, 0.012, 0.021, orange);
+  const selector = box(body, 0.017, 0.084, 0, 0.009, 0.014, 0.046, brass);
+  box(body, 0.082, 0.099, 0, 0.009, 0.047, 0.039, orange);
+  box(battery, 0, 0, 0, 0.02, 0.061, 0.046, dark);
+  box(battery, -0.011, 0, 0, 0.005, 0.041, 0.034, iron);
+  for (const side of [-1, 1])
+    box(battery, 0, -0.012, side * 0.023, 0.009, 0.014, 0.003, orange);
+  return { body, spindle, battery, trigger, selector };
+}
 function canvasTex(w, h, paint) {
   const c = document.createElement('canvas');
   c.width = w;

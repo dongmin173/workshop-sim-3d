@@ -189,6 +189,14 @@ main {
 .view-tags #live[data-ok='1']:before {
   background: #9bddac;
 }
+#power-tool {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: #254136;
+  color: #fff8e9;
+  border-color: #9aa88d;
+}
 .dock {
   display: flex;
   align-items: center;

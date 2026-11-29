@@ -4,7 +4,7 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=frame-assembly';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=cordless-drill';
 import {
   PARTS,
   STEPS,
@@ -62,6 +62,7 @@ let project = replay ? fresh() : restore(),
   cameraStatus = 'idle',
   saw = new Stroke();
 let held = false,
+  powered = false,
   latched = false,
   previousDown = false,
   point = null,
@@ -176,6 +177,8 @@ function resetGrip() {
   point = null;
 }
 function interruptInput() {
+  if (station.drill.finger.down) persist();
+  station.drill.interrupt();
   resetGrip();
   saw.suspend();
 }
@@ -192,7 +195,7 @@ function renew(cutFrom = null, instant = false) {
   turn = new Turn();
   hammer = new HammerStroke();
   info = '';
-  station.reset(project, working, cutFrom);
+  station.reset(project, working, cutFrom, powered);
   if (working) {
     const v = station.view();
     targetView = v;
@@ -240,6 +243,8 @@ function updateUI() {
   const { kind: s, stage, index: i } = currentAction(project);
   $('mode').textContent = working ? (s === 'done' ? '작품 완성' : '작업 모드') : '공방 탐색';
   const active = working && s !== 'done';
+  $('power-tool').hidden = !(active && isDriver(s));
+  setText('power-tool', powered ? '수동 드라이버 사용' : '전동 도구 사용 · 전동 드릴');
   const liveText = replay
     ? '시연 · 합성 손 좌표'
     : !active
@@ -285,7 +290,8 @@ function updateUI() {
     else if (s === 'back') title = '뒤쪽 보강판 놓기';
     else if (s === 'nail') title = '보강판에 못 박기 · ' + (i + 1) + '/4';
     else title = '받침 나사 위에 중간 선반 얹기';
-    if (gripPending) guide = '손을 쥔 채 잡기 표시로 이동하세요.';
+    if (station.drill.stage) guide = station.drill.instruction;
+    else if (gripPending) guide = '손을 쥔 채 잡기 표시로 이동하세요.';
     else if (station.moving) {
       if (s === 'stand') guide = held
         ? station.canPlace() ? '손을 펴서 틀을 세워 두세요.' : '윗판을 잡은 손을 세워진 윤곽까지 들어 올리세요.'
@@ -353,6 +359,7 @@ function enter() {
 }
 function leave() {
   if (!working) return;
+  persist();
   cancelMeasurement();
   hands.stop();
   $('alert').hidden = true;
@@ -400,6 +407,20 @@ function input(pt, marks, width, height) {
   const press = pt.down && !previousDown,
     release = !pt.down && previousDown;
   previousDown = pt.down;
+  if (station.drill.stage) {
+    if (!movingCamera) {
+      const drill = station.drill, stage = drill.stage, pressed = drill.finger.down;
+      const role = drill.input(p, pt.down, marks, width, height, g);
+      if (role) play(role);
+      if (pressed && !drill.finger.down) persist();
+      if (stage !== 'trigger' && drill.stage === 'trigger') {
+        targetView = station.view();
+        movingCamera = true;
+      }
+    }
+    updateUI();
+    return;
+  }
   if (press) {
     gripPending = true;
     info = '';
@@ -522,6 +543,12 @@ function walk(dt) {
     updateUI();
   }
 }
+$('power-tool').onclick = () => {
+  if (!working || !isDriver(station.s)) return;
+  persist();
+  powered = !powered;
+  renew(null, true);
+};
 $('action').onclick = () => {
   sound.resume();
   if (working) leave();
@@ -624,6 +651,8 @@ function startOver() {
   const settings = $('settings');
   if (settings.open) settings.close();
   project = fresh();
+  powered = false;
+  station.drill.clearSetup();
   persist();
   finishedAt = 0;
   if (demo) {
@@ -702,6 +731,15 @@ function frame(t) {
     camera.updateMatrixWorld();
   }
   station.tick(t);
+  const drill = station.drill;
+  if (drill.stage === 'trigger' && drill.finger.down && point && !movingCamera &&
+      !document.hidden && !$('settings').open && t - lastSample < 550) {
+    const previous = project.amount;
+    project.amount = Math.min(180, previous + dt * 100);
+    drill.drive(project.amount);
+    if (project.amount === 180) complete('wood');
+    else if (Math.floor(project.amount / 15) !== Math.floor(previous / 15)) persist();
+  }
   if (replay && demo && !$('settings').open) demo.tick(t);
   const guides = working ? station.guides() : {};
   if (working) station.paintTool(guides, held, latched, point);
