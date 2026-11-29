@@ -412,7 +412,7 @@ function input(pt, marks, width, height) {
       const drill = station.drill, stage = drill.stage, pressed = drill.finger.down;
       const role = drill.input(p, pt.down, marks, width, height, g);
       if (role) play(role);
-      if (pressed && !drill.finger.down) persist();
+      if (stage !== drill.stage || (pressed && !drill.finger.down)) persist();
       if (stage !== 'trigger' && drill.stage === 'trigger') {
         targetView = station.view();
         movingCamera = true;
@@ -652,7 +652,6 @@ function startOver() {
   if (settings.open) settings.close();
   project = fresh();
   powered = false;
-  station.drill.clearSetup();
   persist();
   finishedAt = 0;
   if (demo) {

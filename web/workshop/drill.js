@@ -1,11 +1,11 @@
 import * as T from 'three';
-import { cordlessDrill } from './scenery.js';
+import { cordlessDrill, TOP } from './scenery.js';
 import { IndexTrigger, distance } from './project.js';
 
 const grip = new T.Vector3(0.046, 0.10, 0);
 const socket = new T.Vector3(0.097, 0.099, 0);
 const instructions = {
-  battery: '배터리를 집어 손잡이 아래의 장착 위치에 가져다 대세요.',
+  battery: '배터리를 집어 손잡이 끝의 장착 위치에 가져다 대세요.',
   pickup: '드릴 손잡이를 집으세요.',
   direction: '주먹을 쥔 채 검지만 폈다가 접어 조임 방향을 선택하세요.',
   load: '나사를 집어 드릴 비트 끝에 붙이세요.',
@@ -17,14 +17,10 @@ export class Drill {
   constructor(station) {
     this.station = station;
     Object.assign(this, cordlessDrill());
+    this.handleDepth = socket.x + new T.Box3().setFromObject(this.battery).max.x;
     station.scene.add(this.body, this.battery);
     this.finger = new IndexTrigger();
-    this.clearSetup();
     this.hide();
-  }
-  clearSetup() {
-    this.fitted = false;
-    this.forward = false;
   }
   hide() {
     this.stage = null;
@@ -43,20 +39,23 @@ export class Drill {
     this.normal = hardware.normal;
     this.head = hardware.g.getWorldPosition(new T.Vector3());
     const vertical = this.normal.y > 0.9;
-    this.handleAxis = vertical ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0);
+    // Keep 3 mm between the fitted pack and the bench when the bit is at the hole.
+    const fitsBelow = hardware.p.y - TOP >= this.handleDepth + 0.003;
+    this.handleAxis = vertical ? new T.Vector3(1, 0, 0) : new T.Vector3(0, fitsBelow ? -1 : 1, 0);
     const cross = this.handleAxis.clone().cross(this.normal);
     this.body.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(this.handleAxis, this.normal, cross));
     this.battery.quaternion.copy(this.body.quaternion);
-    this.park = hardware.p.clone().addScaledVector(this.normal, 0.067)
-      .addScaledVector(this.handleAxis, vertical ? -0.075 : 0.056);
+    this.park = hardware.p.clone().addScaledVector(this.normal, 0.067);
+    if (vertical) this.park.addScaledVector(this.handleAxis, -0.075);
+    else this.park.y += 0.034;
     this.body.position.copy(this.park);
-    this.batteryHome = this.body.localToWorld(socket.clone()).addScaledVector(this.handleAxis, 0.071)
-      .addScaledVector(this.normal, -0.038);
+    this.batteryHome = this.body.localToWorld(socket.clone()).addScaledVector(this.normal, -0.081);
     this.screwHome = hardware.p.clone().addScaledVector(this.normal, 0.036)
-      .addScaledVector(this.handleAxis, 0.13);
+      .addScaledVector(this.handleAxis, vertical ? 0.13 : 0.096);
     this.body.visible = this.battery.visible = true;
-    this.selector.position.z = this.forward ? 0.004 : 0;
-    this.setStage(!this.fitted ? 'battery' : !this.forward ? 'pickup' : this.seated ? 'align' : 'load');
+    const setup = this.station.p.drillSetup;
+    this.selector.position.z = setup === 'forward' ? 0.004 : 0;
+    this.setStage(setup === 'bare' ? 'battery' : setup === 'fitted' ? 'pickup' : this.seated ? 'align' : 'load');
   }
   setStage(stage) {
     this.interrupt();
@@ -88,7 +87,7 @@ export class Drill {
     if (this.stage === 'trigger') {
       this.hardware.g.getWorldPosition(this.body.position);
     }
-    if (this.fitted) this.battery.position.copy(this.body.localToWorld(socket.clone()));
+    if (this.station.p.drillSetup !== 'bare') this.battery.position.copy(this.body.localToWorld(socket.clone()));
     else if (!this.dragging) this.battery.position.copy(this.batteryHome);
     if (this.seated || this.stage === 'trigger') return;
     if (this.stage === 'align') this.moveScrew(this.body.position);
@@ -138,7 +137,7 @@ export class Drill {
       const wasPressed = this.finger.down;
       const pressed = this.finger.read(marks, width, height);
       if (this.stage === 'direction' && pressed) {
-        this.forward = true;
+        this.station.p.drillSetup = 'forward';
         this.selector.position.z = 0.004;
         this.setStage(this.seated ? 'align' : 'load');
         return 'select';
@@ -173,7 +172,7 @@ export class Drill {
     this.sync();
     if (distance(p, g.dest) > 20) return;
     if (this.stage === 'battery') {
-      this.fitted = true;
+      this.station.p.drillSetup = 'fitted';
       this.setStage('pickup');
     } else if (this.stage === 'load') {
       this.setStage('align');

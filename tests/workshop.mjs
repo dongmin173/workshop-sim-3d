@@ -249,6 +249,15 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: k => storage.get(k) ?? null,
   setItem: (k, v) => storage.set(k, v),
 } });
+for (const drillSetup of ['bare', 'fitted', 'forward']) {
+  const fastening = { ...fresh(), step: 12, drillSetup };
+  save(fastening);
+  assert.deepEqual(restore(), fastening);
+}
+for (const [step, amount, drillSetup] of [[1, 0, 'bare'], [12, 42, 'fitted']]) {
+  save({ version: 2, step, amount });
+  assert.deepEqual(restore(), { ...fresh(), step, amount, drillSetup });
+}
 for (const [kind, index] of sequence) {
   const action = currentAction(p);
   assert.deepEqual([action.kind, action.index], [kind, index]);

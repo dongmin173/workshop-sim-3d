@@ -67,7 +67,7 @@ export function cutList(count) {
   return { pieces, stock };
 }
 export function fresh() {
-  return { version: 2, step: 0, amount: 0 };
+  return { version: 2, step: 0, amount: 0, drillSetup: 'bare' };
 }
 export function advance(p) {
   if (p.step < actions.length) p.step++;
@@ -87,7 +87,12 @@ export function restore() {
     const saved = localStorage.getItem(SAVE_KEY);
     if (saved !== null) {
       const p = JSON.parse(saved);
-      return valid(p) ? p : fresh();
+      if (!valid(p)) return fresh();
+      if (!['bare', 'fitted', 'forward'].includes(p.drillSetup)) {
+        // Older saves have no tool state. Resume fastening with the battery installed.
+        p.drillSetup = cutsMade(p) === 5 ? 'fitted' : 'bare';
+      }
+      return p;
     }
     const old = JSON.parse(localStorage.getItem('one-board-workshop-v1'));
     if (old?.version === 1 && old.stockPlaced === true && Number.isInteger(old.cuts) &&
