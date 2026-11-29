@@ -4,7 +4,7 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=cordless-drill';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=stock-snap';
 import {
   PARTS,
   STEPS,
@@ -296,6 +296,9 @@ function updateUI() {
       if (s === 'stand') guide = held
         ? station.canPlace() ? '손을 펴서 틀을 세워 두세요.' : '윗판을 잡은 손을 세워진 윤곽까지 들어 올리세요.'
         : '윗판의 집기 표시에서 주먹을 쥐세요.';
+      else if (s === 'stock' && held) guide = station.canPlace()
+        ? '판자가 자리에 맞았어요. 손을 펴서 놓으세요.'
+        : '긴 판자를 반투명 윤곽에 겹치면 자리에 맞춰져요.';
       else if (s === 'shelf') guide = held
         ? station.canPlace() ? '손을 펴서 네 받침 위에 선반을 내려놓으세요.' : '선반을 책장 앞에서 안쪽의 받침 높이로 옮기세요.'
         : '중간 선반을 집으세요.';

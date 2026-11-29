@@ -111,7 +111,7 @@ export function drawGuides(
     if (!held) {
       circle(ctx, g.item, g.pickRadius, '#213f3480');
       marker(ctx, g.item, GOLD);
-    } else circle(ctx, g.dest, g.placeRadius, MINT);
+    } else if (s !== 'stock') circle(ctx, g.dest, g.placeRadius, MINT);
     marker(ctx, g.dest, MINT);
     const same = Math.hypot(g.item.x - g.dest.x, g.item.y - g.dest.y) < 42;
     if (!held || !same)

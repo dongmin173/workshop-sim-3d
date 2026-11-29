@@ -328,6 +328,16 @@ export class Station {
     return this.moving.position.clone();
   }
   drag(position) {
+    if (this.s === 'stock') {
+      const { width, depth } = this.moving.geometry.parameters;
+      const overlapX = 1 - Math.abs(position.x - this.target.x) / width;
+      const overlapZ = 1 - Math.abs(position.z - this.target.z) / depth;
+      // Once aligned, leave extra room for hand movement while opening the grip.
+      const seated = this.moving.position.equals(this.target);
+      const snap = overlapX >= (seated ? 0.4 : 0.5) && overlapZ >= (seated ? 1 / 6 : 1 / 3);
+      this.moving.position.copy(snap ? this.target : position);
+      return;
+    }
     if (this.s === 'stand') {
       const angle = Math.atan2(position.z - BOOK.z, position.y - BOOK.y);
       const upright = Math.atan2(this.handle.z, this.handle.y);
@@ -406,6 +416,7 @@ export class Station {
     return { pos: aim.clone().addScaledVector(dir.normalize(), dist), aim };
   }
   canPlace(g = this.guides()) {
+    if (this.s === 'stock') return !!this.moving && this.moving.position.equals(this.target);
     return !!g.item && distance(g.item, g.dest) <= g.placeRadius;
   }
   guides() {
