@@ -166,6 +166,7 @@ hands.preferGPU =
 
 function resetGrip() {
   held = false;
+  station.placementLocked = false;
   previousDown = false;
   grabOffset = null;
   gripPending = false;
@@ -299,17 +300,15 @@ function updateUI() {
     else if (station.machines.stage) guide = station.machines.instruction;
     else if (gripPending) guide = '손을 쥔 채 잡기 표시로 이동하세요.';
     else if (station.moving) {
-      if (s === 'stand') guide = held
-        ? station.canPlace() ? '손을 펴서 틀을 세워 두세요.' : '윗판을 잡은 손을 세워진 윤곽까지 들어 올리세요.'
+      if (held && station.placementLocked) guide = '자리에 맞았어요. 손을 펴서 놓으세요.';
+      else if (s === 'stand') guide = held
+        ? '윗판을 잡은 손을 세워진 윤곽까지 들어 올리세요.'
         : '윗판의 집기 표시에서 주먹을 쥐세요.';
-      else if (s === 'stock' && held) guide = station.canPlace()
-        ? '판자가 자리에 맞았어요. 손을 펴서 놓으세요.'
-        : '긴 판자를 반투명 윤곽에 겹치면 자리에 맞춰져요.';
       else if (s === 'shelf') guide = held
-        ? station.canPlace() ? '손을 펴서 네 받침 위에 선반을 내려놓으세요.' : '선반을 책장 앞에서 안쪽의 받침 높이로 옮기세요.'
+        ? '선반을 책장 앞에서 안쪽의 받침 높이로 옮기세요.'
         : '중간 선반을 집으세요.';
       else guide = held
-        ? station.canPlace() ? '손을 펴서 판자를 놓으세요.' : '판자를 반투명 윤곽에 맞춰 옮기세요.'
+        ? '판자를 반투명 윤곽에 겹치면 자리에 맞춰져요.'
         : '판자 위에서 주먹을 쥐거나 엄지와 검지를 맞대세요.';
     }
     else if (!held && !latched) guide = '공구 손잡이 위에서 주먹을 쥐거나 엄지와 검지를 맞대세요.';
@@ -484,7 +483,7 @@ function input(pt, marks, width, height) {
       const on = station.onPlane(p);
       if (on && grabOffset) station.drag(on.add(grabOffset));
     } else if (release) {
-      if (station.canPlace(g)) {
+      if (station.placementLocked) {
         complete('wood');
         return;
       }

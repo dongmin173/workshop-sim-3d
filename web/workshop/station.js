@@ -4,7 +4,7 @@ import { TOP, buildRoom, woodTexture, tool } from './scenery.js';
 import { Drill } from './drill.js';
 import { Machines } from './machines.js';
 import { SAW_DECK } from './machine-models.js';
-import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp, distance } from './project.js';
+import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp } from './project.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const BOOK = V(0.22, TOP + 0.002, 0.14),
@@ -197,6 +197,7 @@ export class Station {
     this.s = action.kind;
     this.idx = action.index;
     this.moving = this.ghost = this.hardware = this.activeTool = null;
+    this.placementLocked = false;
     this.startRotation = null;
     this.cutX = null;
     this.drill.hide();
@@ -290,7 +291,6 @@ export class Station {
     if (working && this.s === 'stand') {
       this.moving = frame;
       this.handle = V(0, 0.4425, 0.09);
-      this.start = this.dragPosition();
       this.target = BOOK.clone().add(this.handle);
       this.plane = new T.Plane(V(1, 0, 0), -BOOK.x);
       for (const i of [0, 1, 2, 4]) {
@@ -298,7 +298,14 @@ export class Station {
         ghost.position.copy(BOOK).add(target.p);
         ghost.rotation.copy(target.r);
         this.group.add(ghost);
+        if (i === 4) this.ghost = ghost; // The top board is the handle for the whole frame.
       }
+    }
+    if (this.ghost) {
+      const { width, depth } = this.ghost.geometry.parameters;
+      // Capture in the target board's axes, including a small allowance normal to its face.
+      const extent = V(width / 2, 0.03, depth * 2 / 3);
+      this.snapBounds = new T.Box3(extent.clone().negate(), extent);
     }
     if (working && powered && isDriver(this.s)) {
       this.drill.begin(this.hardware, p.amount);
@@ -342,26 +349,34 @@ export class Station {
     return this.moving.position.clone();
   }
   drag(position) {
-    if (this.s === 'stock') {
-      const { width, depth } = this.moving.geometry.parameters;
-      const overlapX = 1 - Math.abs(position.x - this.target.x) / width;
-      const overlapZ = 1 - Math.abs(position.z - this.target.z) / depth;
-      // Once aligned, leave extra room for hand movement while opening the grip.
-      const seated = this.moving.position.equals(this.target);
-      const snap = overlapX >= (seated ? 0.4 : 0.5) && overlapZ >= (seated ? 1 / 6 : 1 / 3);
-      this.moving.position.copy(snap ? this.target : position);
-      return;
-    }
+    if (this.placementLocked) return;
+    const from = this.ghost.worldToLocal(this.dragPosition());
     if (this.s === 'stand') {
       const angle = Math.atan2(position.z - BOOK.z, position.y - BOOK.y);
       const upright = Math.atan2(this.handle.z, this.handle.y);
       this.frame.rotation.x = clamp(angle - upright, -Math.PI / 2, 0);
-      return;
+    } else {
+      const path = this.target.clone().sub(this.start);
+      const progress = clamp(position.clone().sub(this.start).dot(path) / path.lengthSq(), 0, 1);
+      this.moving.position.copy(position);
+      this.moving.quaternion.slerpQuaternions(this.startRotation, this.ghost.quaternion, progress);
     }
-    const path = this.target.clone().sub(this.start);
-    const progress = clamp(position.clone().sub(this.start).dot(path) / path.lengthSq(), 0, 1);
-    this.moving.position.copy(position);
-    this.moving.quaternion.slerpQuaternions(this.startRotation, this.ghost.quaternion, progress);
+    const to = this.ghost.worldToLocal(this.dragPosition());
+    // A quick drag may cross the outline between two camera samples.
+    if (!this.snapBounds.containsPoint(to)) {
+      const travel = to.clone().sub(from);
+      const lengthSq = travel.lengthSq();
+      if (lengthSq < 1e-12) return;
+      const ray = new T.Ray(from, travel.normalize());
+      const hit = ray.intersectBox(this.snapBounds, V());
+      if (!hit || from.distanceToSquared(hit) > lengthSq) return;
+    }
+    this.placementLocked = true;
+    if (this.s === 'stand') this.frame.rotation.x = 0;
+    else {
+      this.moving.position.copy(this.target);
+      this.moving.quaternion.copy(this.ghost.quaternion);
+    }
   }
   canGrab(p) {
     if (!this.moving) return false;
@@ -431,10 +446,6 @@ export class Station {
       dist = hWorld / (2 * Math.tan(T.MathUtils.degToRad(this.camera.fov) / 2));
     return { pos: aim.clone().addScaledVector(dir.normalize(), dist), aim };
   }
-  canPlace(g = this.guides()) {
-    if (this.s === 'stock') return !!this.moving && this.moving.position.equals(this.target);
-    return !!g.item && distance(g.item, g.dest) <= g.placeRadius;
-  }
   guides() {
     if (this.machines.stage) return this.machines.guides();
     if (this.drill.stage) return this.drill.guides();
@@ -442,10 +453,7 @@ export class Station {
     const pickRadius = Math.max(46, Math.min(72, h * 0.1));
     if (this.moving) {
       const item = this.screen(this.dragPosition()), dest = this.screen(this.target);
-      // Keep short drags deliberate even when the whole workbench fits on a small screen.
-      const travel = distance(this.screen(this.start), dest);
-      const placeRadius = Math.min(clamp(Math.min(w, h) * 0.05, 20, 54), travel * 0.3);
-      return { item, dest, pickRadius: pickRadius + 8, placeRadius };
+      return { item, dest, pickRadius: pickRadius + 8 };
     }
     if (!this.activeTool) return {};
     let anchor;
