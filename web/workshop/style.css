@@ -208,6 +208,21 @@ main {
   min-height: 99px;
   border-top: 3px solid #ae8152;
 }
+.dock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+#motion-guide {
+  white-space: nowrap;
+  font-size: 13px;
+}
+#motion-guide:hover,
+#motion-guide[aria-pressed='true'] {
+  background: #d6efe0;
+  color: #213f34;
+}
 .dock h2 {
   font-size: clamp(17px, 1.65vw, 25px);
   letter-spacing: -1px;
@@ -305,8 +320,7 @@ aside h2 {
   height: 100%;
   display: block;
 }
-.progress-title h3,
-.measure h3 {
+.progress-title h3 {
   font-size: 14px;
   letter-spacing: -0.5px;
 }
@@ -445,15 +459,6 @@ dialog select {
 input {
   accent-color: var(--pine);
 }
-.measure {
-  padding: 12px 0;
-  border-block: 1px solid var(--rule);
-}
-.measure p {
-  font-size: 12px;
-  margin: 6px 0;
-  line-height: 1.6;
-}
 .dialog-actions {
   display: flex;
   gap: 6px;
@@ -523,6 +528,9 @@ dialog button {
   .dock {
     min-height: 84px;
     padding: 10px 14px;
+  }
+  .dock-actions {
+    flex-direction: column;
   }
   .dock p {
     font-size: 12px;

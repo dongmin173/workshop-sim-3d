@@ -20,6 +20,32 @@ import {
   workPoint,
 } from '../web/workshop/project.js';
 import { Rehearsal } from '../web/workshop/replay.js';
+import { currentMotion, sampleMotion } from '../web/workshop/motion-guide.js';
+
+// A smoothed cursor must travel past the hammer's pull line to arm the next strike.
+{
+  const strike = { x: 100, y: 80 }, pick = { x: 160, y: 80 };
+  const state = { s: 'nail', g: { strike, pick, pull: 50 }, point: strike, held: true };
+  const pull = currentMotion(state);
+  assert(sampleMotion(pull, strike, 0.8).at.x > strike.x + state.g.pull);
+  const hit = currentMotion({ ...state, point: pick, hammerArmed: true });
+  assert.deepEqual(sampleMotion(hit, pick, 0.8).at, strike);
+}
+
+// A seated board needs an open hand, while powered triggers keep the other fingers closed.
+{
+  const point = { x: 140, y: 100 };
+  const release = currentMotion({ g: { item: point }, held: true, point, station: { placementLocked: true } });
+  assert.equal(sampleMotion(release, null, 0).curl, 1);
+  assert.equal(sampleMotion(release, null, 0.8).curl, 0);
+  for (const g of [{ drillStage: 'direction' }, { drillStage: 'trigger' }, { machineStage: 'fire' }]) {
+    const motion = currentMotion({ g: { ...g, pick: point } });
+    const poses = [0, 0.34, 0.8].map(phase => sampleMotion(motion, null, phase));
+    assert.deepEqual(poses.map(p => p.indexCurl), [1, 0, 1]);
+    assert(poses.every(p => p.curl === 1 && p.at === point));
+  }
+}
+
 // Straighten only the index finger while the other fingers keep gripping the drill.
 {
   const trigger = new IndexTrigger(), readings = [];

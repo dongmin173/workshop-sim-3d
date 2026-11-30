@@ -1,3 +1,4 @@
+import { paintHand } from './hand-model.js';
 import { isDriver } from './project.js';
 
 const DARK = '#213f34',
@@ -57,10 +58,9 @@ function marker(ctx, p, color) {
   circle(ctx, p, 8, color);
   circle(ctx, p, 2, color, true);
 }
-export function drawGuides(
-  ctx,
-  { s, g, held, latched, point, handPose, gripClosed, station, work, near, rounds, sawTowardB, hammerArmed, benchPoint },
-) {
+export function drawGuides(ctx, state, motionGuide, time) {
+  const { s, g, held, latched, point, handPose, gripClosed, station, work, near,
+    rounds, sawTowardB, hammerArmed, benchPoint } = state;
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (!work) {
     if (
@@ -190,6 +190,7 @@ export function drawGuides(
       }
     }
   }
+  motionGuide?.draw(ctx, state, time);
   if (point && handPose?.marks && handPose.width && handPose.height) {
     const { marks, x, y, width, height } = handPose;
     const palmSize = Math.max(
@@ -275,77 +276,6 @@ export function blueprint(canvas) {
     c.fillText(label, (a.x + b.x) / 2 + (off ? 0 : 12), (a.y + b.y) / 2 + off);
   }
 }
-const FINGERS = [
-  [1, 2, 3, 4],
-  [5, 6, 7, 8],
-  [9, 10, 11, 12],
-  [13, 14, 15, 16],
-  [17, 18, 19, 20],
-];
-
-function paintHand(ctx, points, width, color) {
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  const wrist = points[0], index = points[5], pinky = points[17];
-  const heelX = (index.x - pinky.x) * 0.29, heelY = (index.y - pinky.y) * 0.29;
-  const palm = new Path2D();
-  palm.moveTo(wrist.x + heelX, wrist.y + heelY);
-  palm.quadraticCurveTo(points[1].x, points[1].y, index.x, index.y);
-  for (const i of [9, 13, 17]) palm.lineTo(points[i].x, points[i].y);
-  palm.quadraticCurveTo(
-    pinky.x * 0.3 + wrist.x * 0.7 - heelX, pinky.y * 0.3 + wrist.y * 0.7 - heelY,
-    wrist.x - heelX, wrist.y - heelY,
-  );
-  palm.quadraticCurveTo(
-    wrist.x + (wrist.x - points[9].x) * 0.18, wrist.y + (wrist.y - points[9].y) * 0.18,
-    wrist.x + heelX, wrist.y + heelY,
-  );
-  palm.closePath();
-
-  const fingers = FINGERS.map(([base, mid, end, tip]) => {
-    const a = points[base], b = points[mid], c = points[end], d = points[tip];
-    const path = new Path2D();
-    path.moveTo(a.x, a.y);
-    path.quadraticCurveTo(b.x, b.y, (b.x + c.x) / 2, (b.y + c.y) / 2);
-    path.quadraticCurveTo(c.x, c.y, d.x, d.y);
-    return { path, thickness: width * (base === 17 ? 0.78 : base === 1 ? 1.12 : 1) };
-  });
-
-  // Outline the union first so the fingers grow continuously out of the palm.
-  ctx.fillStyle = DARK;
-  ctx.fill(palm);
-  ctx.strokeStyle = DARK;
-  ctx.lineWidth = 3;
-  ctx.stroke(palm);
-  for (const { path, thickness } of fingers) {
-    ctx.lineWidth = thickness + 3;
-    ctx.stroke(path);
-  }
-  ctx.fillStyle = color;
-  ctx.fill(palm);
-  ctx.strokeStyle = color;
-  for (const { path, thickness } of fingers) {
-    ctx.lineWidth = thickness;
-    ctx.stroke(path);
-  }
-
-  // Short knuckle creases stay legible when fingertips fold over the palm.
-  ctx.strokeStyle = '#41604c';
-  ctx.lineWidth = Math.max(1, width * 0.12);
-  ctx.beginPath();
-  for (const [base, mid, end] of FINGERS) {
-    const p = points[mid];
-    const dx = points[end].x - points[base].x, dy = points[end].y - points[base].y;
-    const scale = width * 0.22 / Math.max(1, Math.hypot(dx, dy));
-    ctx.moveTo(p.x - dy * scale, p.y + dx * scale);
-    ctx.lineTo(p.x + dy * scale, p.y - dx * scale);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
 export function drawSkeleton(canvas, marks, closed) {
   const c = canvas.getContext('2d');
   c.clearRect(0, 0, canvas.width, canvas.height);

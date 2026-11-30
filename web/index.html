@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#183e33" />
     <title>한 장 공방 · 3D 목공 시뮬레이터</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./workshop/style.css?v=cordless-drill" />
+    <link rel="stylesheet" href="./workshop/style.css?v=motion-guide" />
     <script type="importmap">
       {
         "imports": {
@@ -14,7 +14,7 @@
           "./workshop/project.js": "./workshop/project.js?v=bench-machines",
           "./workshop/scenery.js": "./workshop/scenery.js?v=cordless-drill",
           "./workshop/station.js": "./workshop/station.js?v=bench-machines",
-          "./workshop/replay.js": "./workshop/replay.js?v=bench-machines"
+          "./workshop/replay.js": "./workshop/replay.js?v=motion-guide"
         }
       }
     </script>
@@ -56,7 +56,10 @@
             <h2 id="action-title">작업대로 다가가세요</h2>
             <p id="instruction">방향키로 이동하고 화면을 클릭해 마우스로 둘러보세요.</p>
           </div>
-          <button class="primary" id="action">작업대로 이동 <b>→</b></button>
+          <div class="dock-actions">
+            <button id="motion-guide" type="button" aria-pressed="false" hidden>가이드 동작 보기</button>
+            <button class="primary" id="action">작업대로 이동 <b>→</b></button>
+          </div>
         </div>
       </section>
       <aside>
@@ -91,11 +94,6 @@
         </select></label
       >
       <label>손 관절 미리보기 <input id="show-preview" type="checkbox" checked /></label>
-      <div class="measure">
-        <h3>60초 성능 측정</h3>
-        <p id="meter">작업대에서 웹캠을 연결하면 측정할 수 있어요.</p>
-        <button id="measure">측정 시작</button>
-      </div>
       <div class="dialog-actions">
         <button id="reset-stage">현재 작업 다시 시도</button><button id="new">처음부터 시작</button>
       </div>
@@ -110,7 +108,7 @@
     </script>
     <script type="module">
       if (location.protocol !== 'file:') {
-        import('./main.js?v=bench-machines').catch((error) => {
+        import('./main.js?v=motion-guide').catch((error) => {
           console.error('Workshop startup failed', error);
           const alert = document.getElementById('load-error');
           if (!alert.hidden) return;

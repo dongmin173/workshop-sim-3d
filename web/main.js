@@ -4,7 +4,8 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=bench-machines';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=motion-guide';
+import { MotionGuide } from './workshop/motion-guide.js';
 import { SAW_DECK } from './workshop/machine-models.js';
 import {
   PARTS,
@@ -74,9 +75,9 @@ let held = false,
   lastSample = 0;
 let turn = new Turn(),
   hammer = new HammerStroke(),
-  qualityPreview = true,
-  measured = null,
-  recording = null;
+  qualityPreview = true;
+const motionGuide = new MotionGuide();
+let showMotion = false;
 let workView = null,
   movingCamera = false,
   targetView = null,
@@ -129,7 +130,6 @@ const hands = new Hands(
   $('camera'),
   (pt, marks) => {
     if (!working || document.hidden || $('settings').open) return;
-    if (recording && pt) recording.hands++;
     const v = $('camera');
     if (qualityPreview) {
       const sk = $('skeleton');
@@ -149,7 +149,6 @@ const hands = new Hands(
       interruptInput();
       $('alert-text').textContent = msg;
       $('alert').hidden = false;
-      cancelMeasurement();
     }
     updatePreview();
     updateUI();
@@ -184,16 +183,11 @@ function interruptInput() {
   resetGrip();
   saw.suspend();
 }
-function cancelMeasurement() {
-  if (recording) {
-    recording = null;
-    $('meter').textContent = '측정이 중단됐어요. 웹캠을 연결한 뒤 다시 시작하세요.';
-  }
-}
 const poweredTools = new Set();
 const toolKind = s => isDriver(s) ? 'driver' : s;
 const toolNames = { cut: ['수동 톱', '전동톱'], driver: ['수동 드라이버', '전동 드릴'], nail: ['망치', '타카'] };
 function renew(cutFrom = null, instant = false) {
+  motionGuide.reset();
   resetGrip();
   latched = false;
   saw = new Stroke();
@@ -220,6 +214,7 @@ function resize() {
   const lo = quality === 'low',
     scale = Math.min(1, (lo ? 960 : 1280) / w, (lo ? 540 : 720) / h);
   renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
+  motionGuide.reset();
   overlay.width = w;
   overlay.height = h;
   blueprint($('drawing'));
@@ -346,7 +341,7 @@ function updateUI() {
   setText('action-title', title);
   setText('instruction', guide);
   setText('action', button);
-  $('measure').disabled = !(working && !replay && hands.active && !recording);
+  $('motion-guide').hidden = !active;
   $('reset-stage').disabled = !active;
   updatePreview();
 }
@@ -368,7 +363,6 @@ function enter() {
 function leave() {
   if (!working) return;
   persist();
-  cancelMeasurement();
   hands.stop();
   $('alert').hidden = true;
   cameraStatus = 'idle';
@@ -388,7 +382,6 @@ function complete(role, cutFrom = null) {
     finishedAt = performance.now();
     hands.stop();
     cameraStatus = 'idle';
-    cancelMeasurement();
     play('finish');
     updateUI();
   }
@@ -576,6 +569,12 @@ function walk(dt) {
     updateUI();
   }
 }
+$('motion-guide').onclick = () => {
+  showMotion = !showMotion;
+  motionGuide.reset();
+  $('motion-guide').setAttribute('aria-pressed', String(showMotion));
+  setText('motion-guide', showMotion ? '가이드 동작 숨기기' : '가이드 동작 보기');
+};
 $('power-tool').onclick = () => {
   const kind = toolKind(station.s);
   if (!working || !toolNames[kind]) return;
@@ -638,7 +637,6 @@ window.addEventListener('blur', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && working) {
     interruptInput();
-    cancelMeasurement();
     hands.pinch.reset();
   }
 });
@@ -671,7 +669,6 @@ $('show-preview').onchange = (e) => {
 $('quality').onchange = (e) => {
   quality = e.target.value;
   hands.setQuality(quality === 'low');
-  cancelMeasurement();
   resize();
 };
 $('reset-stage').onclick = () => {
@@ -697,42 +694,12 @@ function startOver() {
     enter();
     return;
   }
-  cancelMeasurement();
   $('alert').hidden = true;
   renew(null, true);
   if (!replay) hands.start();
 }
 $('restart').onclick = startOver;
 $('new').onclick = startOver;
-$('measure').onclick = () => {
-  if (!hands.active || !working || replay) return;
-  recording = { start: performance.now(), frames: [], hands: 0, last: 0 };
-  $('meter').textContent = '측정 중 · 작업을 계속해 주세요.';
-  $('settings').close();
-  updateUI();
-};
-function measure(t) {
-  if (!recording) return;
-  if (recording.last) recording.frames.push(t - recording.last);
-  recording.last = t;
-  if (t - recording.start < 60000) return;
-  const data = recording;
-  recording = null;
-  const sorted = data.frames.sort((a, b) => a - b);
-  const med = 1000 / sorted[Math.floor(sorted.length / 2)],
-    hz = (1000 * data.hands) / (t - data.start);
-  measured =
-    world.width +
-    ' × ' +
-    world.height +
-    ' · 중앙값 ' +
-    med.toFixed(1) +
-    ' FPS · 손 좌표 ' +
-    hz.toFixed(1) +
-    '회/초';
-  $('meter').textContent = measured;
-  updateUI();
-}
 function frame(t) {
   const dt = Math.min(0.05, Math.max(0, (t - lastTime) / 1000));
   lastTime = t;
@@ -793,12 +760,13 @@ function frame(t) {
     rounds: saw.rounds,
     sawTowardB: saw.arrivals % 2 === 1,
     hammerArmed: hammer.armed,
+    gripPending,
+    grabOffset,
     benchPoint: cp.z > -1 && cp.z < 1 ? station.screen(bp) : null,
-  });
+  }, showMotion && !movingCamera && t >= station.transitionUntil ? motionGuide : null, t);
   sound.time = t / 1000;
   sound.setListener(camera.position, camera.quaternion);
   renderer.render(scene, camera);
-  measure(t);
 }
 renew();
 placeEyes();
