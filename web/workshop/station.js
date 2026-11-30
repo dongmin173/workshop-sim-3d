@@ -4,13 +4,14 @@ import { TOP, buildRoom, woodTexture, tool } from './scenery.js';
 import { Drill } from './drill.js';
 import { Machines } from './machines.js';
 import { SAW_DECK } from './machine-models.js';
-import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp } from './project.js';
+import { PARTS, BRACE_WIDTH, STOCK_WIDTH, CROSSCUTS, TOTAL_CUTS, cutList, currentAction, cutsMade, completed, isDriver, clamp } from './project.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const BOOK = V(0.22, TOP + 0.002, 0.14),
   RAW_Y = TOP + 0.0095,
   RAW_Z = -0.12;
 const HORIZONTAL = new T.Plane(V(0, 1, 0), -RAW_Y);
+const hammerRotation = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2);
 const wood = new T.MeshStandardMaterial({ map: woodTexture(), roughness: 0.86 });
 const end = new T.MeshStandardMaterial({ map: woodTexture(true), roughness: 0.93 });
 const woodFaces = [end, end, wood, wood, wood, wood];
@@ -19,7 +20,8 @@ const zinc = new T.MeshStandardMaterial({ color: 0xa49b85, metalness: 0.42, roug
 const slot = new T.MeshBasicMaterial({ color: 0x2d3533 });
 function board(piece) {
   const length = piece.length / 1000,
-    g = new T.BoxGeometry(length, 0.015, 0.18);
+    depth = (piece.width ?? STOCK_WIDTH) / 1000,
+    g = new T.BoxGeometry(length, 0.015, depth);
   const pos = g.attributes.position,
     normals = g.attributes.normal,
     uv = g.attributes.uv;
@@ -32,7 +34,7 @@ function board(piece) {
     uv.setXY(
       i,
       endFace ? z / 0.19 + 0.5 : (piece.start / 1000 + x + length / 2) / 0.56,
-      endFace ? y / 0.055 + 0.44 : broad ? (z + 0.09) / 0.22 : (y + 0.008) / 0.12,
+      endFace ? y / 0.055 + 0.44 : broad ? (z + depth / 2 + (piece.widthStart ?? 0) / 1000) / 0.22 : (y + 0.008) / 0.12,
     );
   }
   return new T.Mesh(g, woodFaces);
@@ -61,9 +63,10 @@ function pose(index) {
     r.z = Math.PI / 2;
   } else if (index < 5) p.y += [0.0075, 0.225, 0.4425][index - 2];
   else {
-    p.y += 0.36;
-    p.z -= 0.0975;
-    r.x = Math.PI / 2;
+    const halfWidth = BRACE_WIDTH / 2000;
+    p.y = index === 5 ? 0.45 - halfWidth : halfWidth;
+    p.z = 0.1875; // This rear face points up while the frame lies on the bench.
+    r.x = -Math.PI / 2;
   }
   return { p, r };
 }
@@ -79,7 +82,7 @@ function mountedFastener(kind, i, amount, owner) {
     p.set(height, normal.y * 0.0075, i % 2 ? 0.058 : -0.058);
   } else {
     // The backing board is rotated about X. Its local Y points to the front.
-    p.set(i < 2 ? -0.1575 : 0.1575, -0.0075, i % 2 ? -0.057 : 0.057);
+    p.set(i % 4 < 2 ? -0.1575 : 0.1575, -0.0075, i % 2 ? -0.025 : 0.025);
     normal.y = -1;
   }
   const g = new T.Group(), travel = pin ? 0.012 : screw ? 0.027 : 0.03;
@@ -125,9 +128,9 @@ function mountedFastener(kind, i, amount, owner) {
     normal: normal.clone().applyQuaternion(owner.getWorldQuaternion(new T.Quaternion())), update,
   };
 }
-function ghostFor(length) {
+function ghostFor(length, depth) {
   const mesh = new T.Mesh(
-    new T.BoxGeometry(length, 0.015, 0.18),
+    new T.BoxGeometry(length, 0.015, depth),
     new T.MeshBasicMaterial({
       color: 0x64d9c8,
       transparent: true,
@@ -196,6 +199,7 @@ export class Station {
     const action = currentAction(p);
     this.s = action.kind;
     this.idx = action.index;
+    this.ripping = this.s === 'cut' && this.idx === CROSSCUTS;
     this.moving = this.ghost = this.hardware = this.activeTool = null;
     this.placementLocked = false;
     this.startRotation = null;
@@ -211,27 +215,30 @@ export class Station {
 
     const cuts = cutsMade(p);
     const { pieces, stock } = cutList(cuts);
-    const boards = [...pieces, stock].map(board);
+    const boards = (stock ? [...pieces, stock] : pieces).map(board);
     for (const [i, m] of boards.entries()) {
       this.group.add(m);
-      if (i === cuts && cuts < 5) {
+      if (stock && i === pieces.length) {
         m.position.set(0, RAW_Y, p.step ? RAW_Z : 0.23);
         if (this.s === 'stock' && working)
           this.configureGhost(m, V(0, RAW_Y, RAW_Z), m.quaternion, HORIZONTAL);
         if (this.s === 'cut') {
-          this.cutX = -stock.length / 2000 + PARTS[cuts].length / 1000 + 0.001;
-          if (working && powered) {
+          if (this.ripping) {
+            m.rotation.y = Math.PI / 2;
+            this.cutX = 0;
+          } else this.cutX = -stock.length / 2000 + PARTS[cuts].length / 1000 + 0.001;
+          if (working && powered && !this.ripping) {
             m.position.x = -this.cutX;
             m.position.y = TOP + SAW_DECK + 0.0075;
             this.cutX = 0;
           }
         }
         if (cutFrom)
-          this.animate(m, V(cutFrom.x + stock.length / 2000 + 0.001, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone());
+          this.animate(m, V(cutFrom.x + stock.length / 2000 + 0.001, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone(), 0);
         continue;
       }
 
-      const kind = i === 3 ? 'shelf' : i === 5 ? 'back' : 'frame';
+      const kind = i === 3 ? 'shelf' : i >= 5 ? 'back' : 'frame';
       const target = pose(i);
       if (completed(p, kind, i)) {
         frame.add(m);
@@ -239,7 +246,7 @@ export class Station {
         m.rotation.copy(target.r);
         continue;
       }
-      if (cuts === 5 && i < 2) {
+      if (cuts === TOTAL_CUTS && i < 2) {
         // Both inner faces point upward on the bench before they become frame sides.
         m.position.set(i ? 0.74 : -0.32, RAW_Y, BOOK.z - 0.18);
         m.quaternion.copy(frame.quaternion);
@@ -257,20 +264,22 @@ export class Station {
           const path = dest.clone().sub(m.position).normalize();
           normal = V(0, 1, 0).addScaledVector(path, -path.y).normalize();
         } else if (kind === 'shelf') {
-          m.position.copy(dest).add(V(0, 0.055, 0.27));
+          m.position.copy(dest).add(V(0, 0.055, -0.27));
           normal = V(1, 0, 0);
         } else {
-          m.position.copy(dest).add(V(0.49, 0, 0));
+          m.position.set(dest.x + 0.49, RAW_Y, dest.z);
           m.quaternion.copy(rotation);
-          normal = V(0, 0, 1);
+          const path = dest.clone().sub(m.position).normalize();
+          normal = V(0, 1, 0).addScaledVector(path, -path.y).normalize();
         }
         this.configureGhost(m, dest, rotation, new T.Plane().setFromNormalAndCoplanarPoint(normal, dest));
-      } else if (cutFrom && (i === cuts - 1 || i === 5)) {
-        const endPiece = i === 5;
-        const offset = (endPiece ? 1 : -1) * (PARTS[i].length / 2000 + 0.001);
-        this.animate(m, V(cutFrom.x + offset, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone());
-        if (!endPiece)
-          this.cutLabel = { mesh: m, name: PARTS[i].name, length: PARTS[i].length, until: performance.now() + 1600 };
+      } else if (cutFrom && (i === cuts - 1 || (cuts === TOTAL_CUTS && i === 6))) {
+        const ripped = cuts === TOTAL_CUTS;
+        const offset = ((ripped ? BRACE_WIDTH : PARTS[i].length) / 2000 + 0.001) * (i === 6 ? 1 : -1);
+        this.animate(m, V(cutFrom.x + offset, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone(), ripped ? Math.PI / 2 : 0);
+        if (i === cuts - 1)
+          this.cutLabel = { mesh: m, name: ripped ? '위·아래 보강판' : PARTS[i].name,
+            size: ripped ? PARTS[i].length + ' × ' + BRACE_WIDTH : PARTS[i].length, until: performance.now() + 1600 };
       }
     }
 
@@ -278,11 +287,11 @@ export class Station {
       const { type, i } = m.userData.supply;
       m.visible = !completed(p, type, i) && !(working && this.s === type && this.idx === i);
     }
-    for (const [kind, count] of [['support', 4], ['screw', 8], ['nail', 4]]) {
+    for (const [kind, count] of [['support', 4], ['screw', 8], ['nail', 8]]) {
       for (let i = 0; i < count; i++) {
         const current = this.s === kind && this.idx === i;
         if (!completed(p, kind, i) && !(current && (working || p.amount))) continue;
-        const owner = kind === 'nail' ? 5 : Math.floor(i / (kind === 'support' ? 2 : 4));
+        const owner = kind === 'nail' ? 5 + Math.floor(i / 4) : Math.floor(i / (kind === 'support' ? 2 : 4));
         const amount = current ? p.amount / (isDriver(kind) ? 180 : 3) : 1;
         const h = mountedFastener(kind, i, amount, boards[owner]);
         if (current) this.hardware = h;
@@ -293,8 +302,9 @@ export class Station {
       this.handle = V(0, 0.4425, 0.09);
       this.target = BOOK.clone().add(this.handle);
       this.plane = new T.Plane(V(1, 0, 0), -BOOK.x);
-      for (const i of [0, 1, 2, 4]) {
-        const ghost = ghostFor(PARTS[i].length / 1000), target = pose(i);
+      for (const i of [0, 1, 2, 4, 5, 6]) {
+        const { width, depth } = boards[i].geometry.parameters;
+        const ghost = ghostFor(width, depth), target = pose(i);
         ghost.position.copy(BOOK).add(target.p);
         ghost.rotation.copy(target.r);
         this.group.add(ghost);
@@ -309,7 +319,7 @@ export class Station {
     }
     if (working && powered && isDriver(this.s)) {
       this.drill.begin(this.hardware, p.amount);
-    } else if (working && powered && (this.s === 'cut' || this.s === 'nail')) {
+    } else if (working && powered && !this.ripping && (this.s === 'cut' || this.s === 'nail')) {
       this.machines.begin();
     } else if (working) {
       const name = isDriver(this.s) ? 'driver' : { cut: 'saw', nail: 'hammer' }[this.s];
@@ -317,9 +327,10 @@ export class Station {
       if (this.activeTool) this.activeTool.visible = true;
     }
   }
-  animate(mesh, from, to) {
+  animate(mesh, from, to, fromYaw) {
     mesh.position.copy(from);
-    this.tweens.push({ mesh, from, to });
+    this.tweens.push({ mesh, from, to, fromYaw, toYaw: mesh.rotation.y });
+    mesh.rotation.y = fromYaw;
     this.transitionUntil = performance.now() + 560;
   }
   tick(t) {
@@ -328,6 +339,7 @@ export class Station {
     const a = Math.max(0, Math.min(1, 1 - (this.transitionUntil - t) / 560));
     for (const q of this.tweens) {
       q.mesh.position.lerpVectors(q.from, q.to, a * a * (3 - 2 * a));
+      q.mesh.rotation.y = T.MathUtils.lerp(q.fromYaw, q.toYaw, a);
       q.mesh.position.y += 0.085 * Math.sin(Math.PI * a);
     }
     if (a === 1) this.tweens = [];
@@ -338,7 +350,7 @@ export class Station {
     this.startRotation = m.quaternion.clone();
     this.target = p;
     this.plane = plane;
-    this.ghost = ghostFor(m.geometry.parameters.width);
+    this.ghost = ghostFor(m.geometry.parameters.width, m.geometry.parameters.depth);
     this.ghost.position.copy(p);
     this.ghost.quaternion.copy(rotation);
     this.group.add(this.ghost);
@@ -422,23 +434,23 @@ export class Station {
       span = 0.53;
       vertical = 0.37;
     } else if (s === 'stand' || s === 'shelf') {
-      aim = BOOK.clone().add(s === 'stand' ? V(0, 0.19, -0.12) : V(0, 0.235, 0.19));
-      dir = V(0.9, 0.52, 1);
+      aim = BOOK.clone().add(s === 'stand' ? V(0, 0.19, -0.12) : V(0, 0.235, 0.01));
+      dir = V(0.9, 0.52, s === 'stand' ? 1 : -1);
       span = 0.96;
       vertical = 0.76;
     } else if (s === 'back') {
-      aim = V(BOOK.x + 0.23, TOP + 0.27, BOOK.z);
-      dir = V(0.14, 0.3, -1);
+      aim = this.start.clone().lerp(this.target, 0.5);
+      dir = V(0.12, 1, 0.55);
       span = 1.25;
       vertical = 0.75;
     } else if (s === 'nail') {
-      aim = this.hardware.p.clone().add(V(0, -0.028, -0.065));
-      dir = V(1, 0.12, -0.44);
+      aim = this.hardware.p.clone().add(V(0.035, 0.055, 0));
+      dir = V(0.1, 0.4, 1);
       span = 0.46;
       vertical = 0.32;
     } else {
       aim = BOOK.clone().add(V(0, 0.22, 0));
-      dir = V(0.6, 0.29, 1);
+      dir = V(0.6, 0.29, -1);
       span = 0.93;
       vertical = 0.8;
     }
@@ -459,8 +471,9 @@ export class Station {
     let anchor;
     if (this.s === 'cut') {
       anchor = V(this.cutX, RAW_Y + 0.011, RAW_Z);
-      const a = this.screen(anchor.clone().add(V(0, 0, 0.089))),
-        b = this.screen(anchor.clone().add(V(0, 0, -0.089)));
+      const halfSpan = this.ripping ? PARTS[5].length / 2000 : STOCK_WIDTH / 2000;
+      const a = this.screen(anchor.clone().add(V(0, 0, halfSpan))),
+        b = this.screen(anchor.clone().add(V(0, 0, -halfSpan)));
       const pick = { x: a.x + Math.min(82, w * 0.12), y: a.y + 10 };
       return { anchor, a, b, pick, pickRadius };
     }
@@ -470,13 +483,14 @@ export class Station {
       const scale = 0.76,
         grip = V(0, 0.024, 0),
         face = V(-0.043, 0.127, 0);
-      const offset = face.sub(grip).multiplyScalar(scale).applyQuaternion(this.camera.quaternion);
-      const strike = this.screen(anchor.clone().sub(offset));
+      const offset = face.sub(grip).multiplyScalar(scale).applyQuaternion(hammerRotation);
+      const gripWorld = anchor.clone().sub(offset);
+      const strike = this.screen(gripWorld);
       const seatedStrike = this.screen(p.clone().addScaledVector(normal, 0.0024).sub(offset));
       const pull = Math.min(96, w * 0.17, h * 0.17);
-      const pick = { x: strike.x + pull * 1.18, y: strike.y };
+      const pick = { x: strike.x, y: strike.y - pull * 1.18 };
       const tolerance = Math.max(24, Math.min(42, h * 0.065));
-      return { anchor, c: this.screen(anchor), strike, seatedStrike, pull, pick, pickRadius, tolerance, grip, scale };
+      return { anchor, c: this.screen(anchor), strike, seatedStrike, pull, pick, pickRadius, tolerance, grip, gripWorld, scale };
     }
     anchor = this.hardware.g.getWorldPosition(V());
     const c = this.screen(anchor),
@@ -516,14 +530,15 @@ export class Station {
     } else if (this.s === 'nail') {
       let p = g.pick;
       if (held && point) {
-        const dy = point.y - g.strike.y;
+        const dx = point.x - g.strike.x;
         p = {
-          x: Math.max(g.strike.x, point.x),
-          y: g.strike.y + Math.sign(dy) * Math.max(0, Math.abs(dy) - g.tolerance),
+          x: g.strike.x + Math.sign(dx) * Math.max(0, Math.abs(dx) - g.tolerance),
+          y: Math.min(g.strike.y, point.y),
         };
       }
-      const w = this.screenPlane(p, g.anchor);
+      const w = this.screenPlane(p, g.gripWorld);
       if (!w) return;
+      t.quaternion.copy(hammerRotation);
       t.scale.setScalar(g.scale);
       t.position.copy(w).sub(g.grip.clone().multiplyScalar(g.scale).applyQuaternion(t.quaternion));
     } else if (latched) {

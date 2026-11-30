@@ -87,7 +87,7 @@ export function drawGuides(ctx, state, motionGuide, time) {
       x: Math.max(93, Math.min(ctx.canvas.width - 93, q.x)),
       y: Math.max(65, Math.min(ctx.canvas.height - 24, q.y - 30)),
     };
-    text(ctx, p, item.name + ' · ' + item.length + ' mm', WHITE, '#80502e');
+    text(ctx, p, item.name + ' · ' + item.size + ' mm', WHITE, '#80502e');
   }
   if (s === 'done') return;
   if (g.machineStage) {
@@ -180,11 +180,11 @@ export function drawGuides(ctx, state, motionGuide, time) {
       circle(ctx, g.c, 9, GOLD);
       if (held) {
         const strike = g.strike,
-          back = { x: strike.x + g.pull, y: strike.y };
-        line(ctx, { x: back.x, y: back.y - 19 }, { x: back.x, y: back.y + 19 }, DARK, 2, [5, 4]);
-        line(ctx, { x: strike.x, y: strike.y - 19 }, { x: strike.x, y: strike.y + 19 }, GOLD, 3);
+          back = { x: strike.x, y: strike.y - g.pull };
+        line(ctx, { x: back.x - 19, y: back.y }, { x: back.x + 19, y: back.y }, DARK, 2, [5, 4]);
+        line(ctx, { x: strike.x - 19, y: strike.y }, { x: strike.x + 19, y: strike.y }, GOLD, 3);
         arrow(ctx, hammerArmed ? back : strike, hammerArmed ? strike : back, DARK);
-        text(ctx, { x: back.x, y: back.y + 30 }, '당기기');
+        text(ctx, { x: back.x + 48, y: back.y }, '들기');
         text(ctx, { x: strike.x, y: strike.y + 30 }, '타격');
         text(ctx, { x: g.c.x, y: g.c.y - 24 }, station.p.amount + ' / 3타');
       }
@@ -259,7 +259,7 @@ export function blueprint(canvas) {
       c.stroke();
     }
   };
-  panel(-0.44, 0.12, -0.24, 0.88, 0.4, 0.035);
+  for (const y of [-0.54, 0.326]) panel(-0.44, y, -0.24, 0.88, 0.214, 0.035);
   panel(0.406, -0.54, -0.21, 0.034, 1.08, 0.46);
   for (const y of [-0.54, -0.018, 0.505]) panel(-0.412, y, -0.21, 0.824, 0.036, 0.46);
   panel(-0.44, -0.54, -0.21, 0.034, 1.08, 0.46);

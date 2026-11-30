@@ -1,12 +1,17 @@
 export const RAW_LENGTH = 2140;
 export const KERF = 2;
+export const STOCK_WIDTH = 180;
+export const BRACE_WIDTH = (STOCK_WIDTH - KERF) / 2;
+export const CROSSCUTS = 5;
+export const TOTAL_CUTS = CROSSCUTS + 1;
 export const PARTS = [
   { id: 'left', name: '왼쪽 옆판', length: 450 },
   { id: 'right', name: '오른쪽 옆판', length: 450 },
   { id: 'base', name: '바닥판', length: 300 },
   { id: 'middle', name: '중간 선반', length: 300 },
   { id: 'top', name: '윗판', length: 300 },
-  { id: 'back', name: '뒤쪽 보강판', length: 330 },
+  { id: 'upperBack', name: '위쪽 보강판', length: 330, width: BRACE_WIDTH },
+  { id: 'lowerBack', name: '아래쪽 보강판', length: 330, width: BRACE_WIDTH },
 ];
 export const STEPS = [
   '원판 놓기',
@@ -15,8 +20,8 @@ export const STEPS = [
   'ㄴ자 조립 · 나사 2개',
   'ㄷ자 조립 · 나사 2개',
   'ㅁ자 조립 · 나사 4개',
+  '위·아래 보강판 고정',
   '책장 틀 세우기',
-  '뒤쪽 보강판 고정',
   '중간 선반 얹기',
 ];
 
@@ -26,7 +31,7 @@ function add(stage, kind, ...indices) {
   for (const index of indices) actions.push({ stage, kind, index });
 }
 add(0, 'stock', 0);
-add(1, 'cut', 0, 1, 2, 3, 4);
+add(1, 'cut', 0, 1, 2, 3, 4, 5);
 add(2, 'support', 0, 1, 2, 3);
 add(3, 'frame', 0, 2);
 add(3, 'screw', 0, 1);
@@ -34,14 +39,16 @@ add(4, 'frame', 4);
 add(4, 'screw', 2, 3);
 add(5, 'frame', 1);
 add(5, 'screw', 4, 5, 6, 7);
-add(6, 'stand', 0);
-add(7, 'back', 5);
-add(7, 'nail', 0, 1, 2, 3);
+add(6, 'back', 5);
+add(6, 'nail', 0, 1, 2, 3);
+add(6, 'back', 6);
+add(6, 'nail', 4, 5, 6, 7);
+add(7, 'stand', 0);
 add(8, 'shelf', 3);
 const done = { stage: STEPS.length, kind: 'done', index: 0 };
 export const currentAction = (p) => actions[p.step] ?? done;
 export const isDriver = (kind) => kind === 'support' || kind === 'screw';
-export const cutsMade = (p) => clamp(p.step - 1, 0, 5);
+export const cutsMade = (p) => clamp(p.step - 1, 0, TOTAL_CUTS);
 export function completed(p, kind, index = 0) {
   const step = actions.findIndex((a) => a.kind === kind && a.index === index);
   return step >= 0 && p.step > step;
@@ -59,15 +66,20 @@ export function splitBoard(board, length) {
 export function cutList(count) {
   const pieces = [];
   let stock = { start: 0, length: RAW_LENGTH };
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < Math.min(count, CROSSCUTS); i++) {
     const [piece, rest] = splitBoard(stock, PARTS[i].length);
     pieces.push(piece);
     stock = rest;
   }
+  if (count === TOTAL_CUTS) {
+    for (const widthStart of [0, BRACE_WIDTH + KERF])
+      pieces.push({ ...stock, width: BRACE_WIDTH, widthStart });
+    stock = null;
+  }
   return { pieces, stock };
 }
 export function fresh() {
-  return { version: 2, step: 0, amount: 0, drillSetup: 'bare',
+  return { version: 3, step: 0, amount: 0, drillSetup: 'bare',
     sawPlugged: false, tackerSetup: 'bare', tackerNails: 0 };
 }
 export function advance(p) {
@@ -75,23 +87,32 @@ export function advance(p) {
   p.amount = 0;
 }
 export function valid(p) {
-  if (p?.version !== 2 || !Number.isInteger(p.step) || p.step < 0 || p.step > actions.length)
+  if (p?.version !== 3 || !Number.isInteger(p.step) || p.step < 0 || p.step > actions.length)
     return false;
   const { kind } = currentAction(p);
   if (isDriver(kind)) return Number.isFinite(p.amount) && p.amount >= 0 && p.amount < 180;
   if (kind === 'nail') return Number.isInteger(p.amount) && p.amount >= 0 && p.amount < 3;
   return p.amount === 0;
 }
-export const SAVE_KEY = 'one-board-workshop-v2';
+export const SAVE_KEY = 'one-board-workshop-v3';
+function migrateV2(p) {
+  if (!Number.isInteger(p.step) || p.step < 0 || p.step > 29) return null;
+  // Keep the old joint or upper nail in progress. The old shelf resumes at the new lower brace.
+  if (p.step === 29) p.step = actions.length;
+  else if (p.step >= 6 && p.step <= 22 && !(p.step === 6 && p.amount === 0)) p.step++;
+  p.version = 3;
+  return p;
+}
 export function restore() {
   try {
-    const saved = localStorage.getItem(SAVE_KEY);
+    const saved = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem('one-board-workshop-v2');
     if (saved !== null) {
-      const p = JSON.parse(saved);
+      let p = JSON.parse(saved);
+      if (p?.version === 2) p = migrateV2(p);
       if (!valid(p)) return fresh();
       if (!['bare', 'fitted', 'forward'].includes(p.drillSetup)) {
         // Older saves have no tool state. Resume fastening with the battery installed.
-        p.drillSetup = cutsMade(p) === 5 ? 'fitted' : 'bare';
+        p.drillSetup = cutsMade(p) >= CROSSCUTS ? 'fitted' : 'bare';
       }
       p.sawPlugged = p.sawPlugged === true;
       if (!['bare', 'hose', 'powered'].includes(p.tackerSetup)) p.tackerSetup = 'bare';
@@ -232,12 +253,12 @@ export class HammerStroke {
     this.armed = false;
   }
   update(p, strike, pull, tolerance) {
-    if (Math.abs(p.y - strike.y) > tolerance) {
+    if (Math.abs(p.x - strike.x) > tolerance) {
       this.armed = false;
       return false;
     }
-    if (p.x >= strike.x + pull) this.armed = true;
-    if (this.armed && p.x <= strike.x + 4) {
+    if (p.y <= strike.y - pull) this.armed = true;
+    if (this.armed && p.y >= strike.y - 4) {
       this.armed = false;
       return true;
     }

@@ -76,7 +76,7 @@ export class Rehearsal {
       hold(at((28 * Math.PI) / 21), false, 160);
     } else if (s === 'nail') {
       pick(g.pick);
-      const hit = { x: g.seatedStrike.x - 10, y: g.seatedStrike.y };
+      const hit = { x: g.seatedStrike.x, y: g.seatedStrike.y + 10 };
       for (let n = 0; n < 3; n++) {
         add(g.pick, true, 240);
         hold(g.pick, true, 155);

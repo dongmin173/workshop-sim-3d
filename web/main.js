@@ -4,11 +4,12 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=motion-guide';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=two-braces';
 import { MotionGuide } from './workshop/motion-guide.js';
 import { SAW_DECK } from './workshop/machine-models.js';
 import {
   PARTS,
+  TOTAL_CUTS,
   STEPS,
   Stroke,
   Turn,
@@ -244,7 +245,7 @@ function updateUI() {
   $('mode').textContent = working ? (s === 'done' ? '작품 완성' : '작업 모드') : '공방 탐색';
   const active = working && s !== 'done';
   const tool = toolKind(s), names = toolNames[tool];
-  $('power-tool').hidden = !(active && names);
+  $('power-tool').hidden = !(active && names) || station.ripping;
   if (names) setText('power-tool', poweredTools.has(tool) ? names[0] + ' 사용' : '전동 도구 사용 · ' + names[1]);
   const liveText = replay
     ? '시연 · 합성 손 좌표'
@@ -276,11 +277,11 @@ function updateUI() {
     button = s === 'done' ? '완성품 가까이 보기' : near ? 'E · 작업 시작' : '작업대로 이동 →';
   } else if (s === 'done') {
     title = '한 장으로 만든 책장';
-    guide = '받침 나사 4개 위에 선반을 얹었어요. 틀은 나사 8개, 뒤쪽 보강판은 못 4개로 고정했어요.';
+    guide = '받침 나사 4개 위에 선반을 얹었어요. 틀은 나사 8개, 위·아래 보강판은 못 8개로 고정했어요.';
     button = '공방에서 둘러보기';
   } else {
     if (s === 'stock') title = '원판을 작업대에 놓으세요';
-    else if (s === 'cut') title = PARTS[i].name + ' 재단 · ' + (i + 1) + '/5';
+    else if (s === 'cut') title = (station.ripping ? '수동 톱으로 보강판 폭을 반으로 켜기' : PARTS[i].name + ' 재단') + ' · ' + (i + 1) + '/' + TOTAL_CUTS;
     else if (s === 'support')
       title = PARTS[Math.floor(i / 2)].name + ' 안쪽에 받침 나사 조이기 · ' + (i + 1) + '/4';
     else if (s === 'frame') title = ['ㄴ자', 'ㄷ자', 'ㅁ자'][stage - 3] + ' · ' + PARTS[i].name + ' 놓기';
@@ -288,8 +289,8 @@ function updateUI() {
       const joint = ['왼쪽 바닥', '왼쪽 위', '오른쪽 바닥', '오른쪽 위'][Math.floor(i / 2)];
       title = joint + ' 접합부 · ' + (i % 2 ? '위쪽' : '아래쪽') + ' 나사 조이기';
     } else if (s === 'stand') title = 'ㅁ자 틀을 바로 세우세요';
-    else if (s === 'back') title = '뒤쪽 보강판 놓기';
-    else if (s === 'nail') title = '보강판에 못 박기 · ' + (i + 1) + '/4';
+    else if (s === 'back') title = '눕힌 틀에 ' + PARTS[i].name + ' 놓기';
+    else if (s === 'nail') title = PARTS[5 + Math.floor(i / 4)].name + '에 못 박기 · ' + (i % 4 + 1) + '/4';
     else title = '받침 나사 위에 중간 선반 얹기';
     if (station.drill.stage) guide = station.drill.instruction;
     else if (station.machines.stage) guide = station.machines.instruction;
@@ -322,7 +323,7 @@ function updateUI() {
           : '원 오른쪽 점에서 다시 집고 시계 방향으로 돌리세요.';
     else if (s === 'nail')
       guide =
-        (hammer.armed ? '망치를 왼쪽으로 밀어 못을 치세요.' : '망치를 오른쪽 점선까지 당기세요.') +
+        (hammer.armed ? '망치를 아래 타격선까지 내려 못을 치세요.' : '망치를 위쪽 점선까지 들어 올리세요.') +
         '   ' + project.amount + ' / 3타';
     if (info) guide = info;
     if (!replay && cameraStatus === 'missing')
@@ -577,7 +578,7 @@ $('motion-guide').onclick = () => {
 };
 $('power-tool').onclick = () => {
   const kind = toolKind(station.s);
-  if (!working || !toolNames[kind]) return;
+  if (!working || !toolNames[kind] || station.ripping) return;
   persist();
   if (poweredTools.has(kind)) poweredTools.delete(kind);
   else poweredTools.add(kind);

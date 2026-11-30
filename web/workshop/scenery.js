@@ -314,7 +314,7 @@ export function buildRoom(scene, grain) {
     cylinder(g, x, TOP + 0.0008, 0.43, 0.013, 0.013, 0.0015, dark, 12);
   const trays = [
     { type: 'screw', count: 8, shaft: 0.037, radius: 0.008, head: 0.004, material: brass },
-    { type: 'nail', count: 4, shaft: 0.049, radius: 0.005, head: 0.004, material: iron },
+    { type: 'nail', count: 8, shaft: 0.049, radius: 0.005, head: 0.004, material: iron },
     { type: 'support', count: 4, shaft: 0.012, radius: 0.006, head: 0.014, material: iron },
   ];
   for (const [j, tray] of trays.entries()) {

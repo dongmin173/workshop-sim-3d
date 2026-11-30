@@ -24,10 +24,10 @@ import { currentMotion, sampleMotion } from '../web/workshop/motion-guide.js';
 
 // A smoothed cursor must travel past the hammer's pull line to arm the next strike.
 {
-  const strike = { x: 100, y: 80 }, pick = { x: 160, y: 80 };
+  const strike = { x: 100, y: 80 }, pick = { x: 100, y: 20 };
   const state = { s: 'nail', g: { strike, pick, pull: 50 }, point: strike, held: true };
   const pull = currentMotion(state);
-  assert(sampleMotion(pull, strike, 0.8).at.x > strike.x + state.g.pull);
+  assert(sampleMotion(pull, strike, 0.8).at.y < strike.y - state.g.pull);
   const hit = currentMotion({ ...state, point: pick, hammerArmed: true });
   assert.deepEqual(sampleMotion(hit, pick, 0.8).at, strike);
 }
@@ -93,6 +93,12 @@ assert.deepEqual(
   [450, 450, 300, 300, 300],
 );
 assert.deepEqual(model.stock, { start: 1810, length: 330 });
+const ripped = cutList(6);
+assert.equal(ripped.stock, null);
+assert.deepEqual(ripped.pieces.slice(0, 5), model.pieces);
+assert.deepEqual(ripped.pieces.slice(5), [0, 91].map(widthStart => ({
+  ...model.stock, width: 89, widthStart,
+})));
 assert.deepEqual(cutList(1).stock, { start: 452, length: 1688 });
 assert.throws(() => splitBoard({ start: 0, length: 450 }, 450));
 const s = new Stroke(),
@@ -129,12 +135,12 @@ turn.reset();
 assert.equal(turn.update(circ(180), c, 50), 0);
 assert.equal(turn.update(circ(160), c, 50), 0);
 const h = new HammerStroke();
-for (const y of [-60, 0, 60, 0]) assert.equal(h.update({ x: 0, y }, c, 50, 20), false);
-assert.equal(h.update({ x: 52, y: 0 }, c, 50, 20), false);
-assert.equal(h.update({ x: 0, y: 24 }, c, 50, 20), false);
+for (const x of [-60, 0, 60, 0]) assert.equal(h.update({ x, y: 0 }, c, 50, 20), false);
+assert.equal(h.update({ x: 0, y: -52 }, c, 50, 20), false);
+assert.equal(h.update({ x: 24, y: 0 }, c, 50, 20), false);
 assert.equal(h.update(c, c, 50, 20), false);
 for (let hit = 0; hit < 3; hit++) {
-  assert.equal(h.update({ x: 52, y: 0 }, c, 50, 20), false);
+  assert.equal(h.update({ x: 0, y: -52 }, c, 50, 20), false);
   assert(h.update({ x: -5, y: 4 }, c, 50, 20));
   assert.equal(h.update(c, c, 50, 20), false);
 }
@@ -263,12 +269,13 @@ for (const size of [view, { w: 360, h: 480 }]) {
 }
 const p = fresh();
 const sequence = [
-  ['stock', 0], ...[0, 1, 2, 3, 4].map(i => ['cut', i]),
+  ['stock', 0], ...[0, 1, 2, 3, 4, 5].map(i => ['cut', i]),
   ...[0, 1, 2, 3].map(i => ['support', i]),
   ['frame', 0], ['frame', 2], ['screw', 0], ['screw', 1],
   ['frame', 4], ['screw', 2], ['screw', 3],
   ['frame', 1], ...[4, 5, 6, 7].map(i => ['screw', i]),
-  ['stand', 0], ['back', 5], ...[0, 1, 2, 3].map(i => ['nail', i]), ['shelf', 3],
+  ['back', 5], ...[0, 1, 2, 3].map(i => ['nail', i]),
+  ['back', 6], ...[4, 5, 6, 7].map(i => ['nail', i]), ['stand', 0], ['shelf', 3],
 ];
 const storage = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -285,10 +292,16 @@ for (const [tackerSetup, tackerNails] of [['bare', 0], ['hose', 0], ['powered', 
   save(setup);
   assert.deepEqual(restore(), setup);
 }
-for (const [step, amount, drillSetup] of [[1, 0, 'bare'], [12, 42, 'fitted']]) {
-  save({ version: 2, step, amount });
-  assert.deepEqual(restore(), { ...fresh(), step, amount, drillSetup });
+storage.delete(SAVE_KEY);
+for (const [step, amount, migratedStep, drillSetup] of [
+  [1, 0, 1, 'bare'], [6, 0, 6, 'fitted'], [6, 20, 7, 'fitted'], [12, 42, 13, 'fitted'],
+  [22, 0, 23, 'fitted'], [23, 0, 23, 'fitted'], [26, 2, 26, 'fitted'],
+  [28, 0, 28, 'fitted'], [29, 0, sequence.length, 'fitted'],
+]) {
+  storage.set('one-board-workshop-v2', JSON.stringify({ version: 2, step, amount }));
+  assert.deepEqual(restore(), { ...fresh(), step: migratedStep, amount, drillSetup });
 }
+storage.delete('one-board-workshop-v2');
 for (const [kind, index] of sequence) {
   const action = currentAction(p);
   assert.deepEqual([action.kind, action.index], [kind, index]);
@@ -303,15 +316,15 @@ for (const [kind, index] of sequence) {
   assert.equal(p.amount, 0);
 }
 assert.equal(currentAction(p).kind, 'done');
-assert.equal(cutsMade(p), 5);
+assert.equal(cutsMade(p), 6);
 assert(!valid({ ...p, step: p.step + 1 }));
 assert(!valid({ ...fresh(), amount: 1 }));
-assert(!valid({ version: 2, step: 6, amount: 180 }));
-assert(!valid({ version: 2, step: 24, amount: 1.5 }));
+assert(!valid({ ...fresh(), step: 7, amount: 180 }));
+assert(!valid({ ...fresh(), step: 24, amount: 1.5 }));
 storage.delete(SAVE_KEY);
 const old = { version: 1, stockPlaced: true, cuts: 5, placed: 4, back: false };
 storage.set('one-board-workshop-v1', JSON.stringify(old));
-assert.equal(currentAction(restore()).kind, 'support');
+assert.deepEqual(currentAction(restore()), { stage: 1, kind: 'cut', index: 5 });
 old.cuts = 3;
 storage.set('one-board-workshop-v1', JSON.stringify(old));
 assert.equal(cutsMade(restore()), 3);
