@@ -2,6 +2,8 @@ import * as T from 'three';
 import { mouseRay } from '../physics.js';
 import { TOP, buildRoom, woodTexture, tool } from './scenery.js';
 import { Drill } from './drill.js';
+import { Machines } from './machines.js';
+import { SAW_DECK } from './machine-models.js';
 import { PARTS, cutList, currentAction, cutsMade, completed, isDriver, clamp, distance } from './project.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -149,6 +151,7 @@ export class Station {
     });
     this.tools = { saw: tool('saw'), driver: tool('driver'), hammer: tool('hammer') };
     this.drill = new Drill(this);
+    this.machines = new Machines(this);
     for (const t of Object.values(this.tools)) {
       scene.add(t);
       t.visible = false;
@@ -197,6 +200,7 @@ export class Station {
     this.startRotation = null;
     this.cutX = null;
     this.drill.hide();
+    this.machines.hide();
     for (const t of Object.values(this.tools)) t.visible = false;
     const frame = new T.Group();
     this.frame = frame;
@@ -213,9 +217,16 @@ export class Station {
         m.position.set(0, RAW_Y, p.step ? RAW_Z : 0.23);
         if (this.s === 'stock' && working)
           this.configureGhost(m, V(0, RAW_Y, RAW_Z), m.quaternion, HORIZONTAL);
-        if (this.s === 'cut') this.cutX = -stock.length / 2000 + PARTS[cuts].length / 1000 + 0.001;
+        if (this.s === 'cut') {
+          this.cutX = -stock.length / 2000 + PARTS[cuts].length / 1000 + 0.001;
+          if (working && powered) {
+            m.position.x = -this.cutX;
+            m.position.y = TOP + SAW_DECK + 0.0075;
+            this.cutX = 0;
+          }
+        }
         if (cutFrom)
-          this.animate(m, V(cutFrom.x + stock.length / 2000 + 0.001, RAW_Y, RAW_Z), m.position.clone());
+          this.animate(m, V(cutFrom.x + stock.length / 2000 + 0.001, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone());
         continue;
       }
 
@@ -256,7 +267,7 @@ export class Station {
       } else if (cutFrom && (i === cuts - 1 || i === 5)) {
         const endPiece = i === 5;
         const offset = (endPiece ? 1 : -1) * (PARTS[i].length / 2000 + 0.001);
-        this.animate(m, V(cutFrom.x + offset, RAW_Y, RAW_Z), m.position.clone());
+        this.animate(m, V(cutFrom.x + offset, cutFrom.y ?? RAW_Y, RAW_Z), m.position.clone());
         if (!endPiece)
           this.cutLabel = { mesh: m, name: PARTS[i].name, length: PARTS[i].length, until: performance.now() + 1600 };
       }
@@ -291,6 +302,8 @@ export class Station {
     }
     if (working && powered && isDriver(this.s)) {
       this.drill.begin(this.hardware, p.amount);
+    } else if (working && powered && (this.s === 'cut' || this.s === 'nail')) {
+      this.machines.begin();
     } else if (working) {
       const name = isDriver(this.s) ? 'driver' : { cut: 'saw', nail: 'hammer' }[this.s];
       this.activeTool = this.tools[name];
@@ -303,6 +316,7 @@ export class Station {
     this.transitionUntil = performance.now() + 560;
   }
   tick(t) {
+    if (this.machines.stage === 'lower') this.machines.saw.disk.rotation.z = -t * 0.027;
     if (!this.tweens.length) return;
     const a = Math.max(0, Math.min(1, 1 - (this.transitionUntil - t) / 560));
     for (const q of this.tweens) {
@@ -364,7 +378,9 @@ export class Station {
     const s = this.s,
       { w, h } = this.size;
     let aim, dir, span, vertical;
-    if (s === 'stock') {
+    if (this.machines.stage) {
+      ({ aim, dir, span, vertical } = this.machines.view());
+    } else if (s === 'stock') {
       aim = V(0, RAW_Y, 0.04);
       dir = V(0.03, 1.25, 0.72);
       span = 2.84;
@@ -420,6 +436,7 @@ export class Station {
     return !!g.item && distance(g.item, g.dest) <= g.placeRadius;
   }
   guides() {
+    if (this.machines.stage) return this.machines.guides();
     if (this.drill.stage) return this.drill.guides();
     const { w, h } = this.size;
     const pickRadius = Math.max(46, Math.min(72, h * 0.1));

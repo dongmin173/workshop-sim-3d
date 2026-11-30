@@ -11,10 +11,10 @@
       {
         "imports": {
           "three": "./vendor/three/three.module.min.js",
-          "./workshop/project.js": "./workshop/project.js?v=cordless-drill",
+          "./workshop/project.js": "./workshop/project.js?v=bench-machines",
           "./workshop/scenery.js": "./workshop/scenery.js?v=cordless-drill",
-          "./workshop/station.js": "./workshop/station.js?v=stock-snap",
-          "./workshop/replay.js": "./workshop/replay.js?v=cordless-drill"
+          "./workshop/station.js": "./workshop/station.js?v=bench-machines",
+          "./workshop/replay.js": "./workshop/replay.js?v=bench-machines"
         }
       }
     </script>
@@ -110,7 +110,7 @@
     </script>
     <script type="module">
       if (location.protocol !== 'file:') {
-        import('./main.js?v=stock-snap').catch((error) => {
+        import('./main.js?v=bench-machines').catch((error) => {
           console.error('Workshop startup failed', error);
           const alert = document.getElementById('load-error');
           if (!alert.hidden) return;

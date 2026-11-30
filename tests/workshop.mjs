@@ -254,6 +254,11 @@ for (const drillSetup of ['bare', 'fitted', 'forward']) {
   save(fastening);
   assert.deepEqual(restore(), fastening);
 }
+for (const [tackerSetup, tackerNails] of [['bare', 0], ['hose', 0], ['powered', 0], ['powered', 3]]) {
+  const setup = { ...fresh(), step: 25, sawPlugged: true, tackerSetup, tackerNails };
+  save(setup);
+  assert.deepEqual(restore(), setup);
+}
 for (const [step, amount, drillSetup] of [[1, 0, 'bare'], [12, 42, 'fitted']]) {
   save({ version: 2, step, amount });
   assert.deepEqual(restore(), { ...fresh(), step, amount, drillSetup });

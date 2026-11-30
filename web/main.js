@@ -4,7 +4,8 @@ import { Sound } from './sound.js';
 import { Hands } from './workshop/hands.js';
 import { Station } from './workshop/station.js';
 import { TOP } from './workshop/scenery.js';
-import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=stock-snap';
+import { drawGuides, blueprint, drawSkeleton } from './workshop/guides.js?v=bench-machines';
+import { SAW_DECK } from './workshop/machine-models.js';
 import {
   PARTS,
   STEPS,
@@ -62,7 +63,6 @@ let project = replay ? fresh() : restore(),
   cameraStatus = 'idle',
   saw = new Stroke();
 let held = false,
-  powered = false,
   latched = false,
   previousDown = false,
   point = null,
@@ -179,6 +179,7 @@ function resetGrip() {
 function interruptInput() {
   if (station.drill.finger.down) persist();
   station.drill.interrupt();
+  station.machines.interrupt();
   resetGrip();
   saw.suspend();
 }
@@ -188,6 +189,9 @@ function cancelMeasurement() {
     $('meter').textContent = '측정이 중단됐어요. 웹캠을 연결한 뒤 다시 시작하세요.';
   }
 }
+const poweredTools = new Set();
+const toolKind = s => isDriver(s) ? 'driver' : s;
+const toolNames = { cut: ['수동 톱', '전동톱'], driver: ['수동 드라이버', '전동 드릴'], nail: ['망치', '타카'] };
 function renew(cutFrom = null, instant = false) {
   resetGrip();
   latched = false;
@@ -195,7 +199,7 @@ function renew(cutFrom = null, instant = false) {
   turn = new Turn();
   hammer = new HammerStroke();
   info = '';
-  station.reset(project, working, cutFrom, powered);
+  station.reset(project, working, cutFrom, poweredTools.has(toolKind(currentAction(project).kind)));
   if (working) {
     const v = station.view();
     targetView = v;
@@ -243,8 +247,9 @@ function updateUI() {
   const { kind: s, stage, index: i } = currentAction(project);
   $('mode').textContent = working ? (s === 'done' ? '작품 완성' : '작업 모드') : '공방 탐색';
   const active = working && s !== 'done';
-  $('power-tool').hidden = !(active && isDriver(s));
-  setText('power-tool', powered ? '수동 드라이버 사용' : '전동 도구 사용 · 전동 드릴');
+  const tool = toolKind(s), names = toolNames[tool];
+  $('power-tool').hidden = !(active && names);
+  if (names) setText('power-tool', poweredTools.has(tool) ? names[0] + ' 사용' : '전동 도구 사용 · ' + names[1]);
   const liveText = replay
     ? '시연 · 합성 손 좌표'
     : !active
@@ -291,6 +296,7 @@ function updateUI() {
     else if (s === 'nail') title = '보강판에 못 박기 · ' + (i + 1) + '/4';
     else title = '받침 나사 위에 중간 선반 얹기';
     if (station.drill.stage) guide = station.drill.instruction;
+    else if (station.machines.stage) guide = station.machines.instruction;
     else if (gripPending) guide = '손을 쥔 채 잡기 표시로 이동하세요.';
     else if (station.moving) {
       if (s === 'stand') guide = held
@@ -410,6 +416,31 @@ function input(pt, marks, width, height) {
   const press = pt.down && !previousDown,
     release = !pt.down && previousDown;
   previousDown = pt.down;
+  const machines = station.machines;
+  if (machines.stage) {
+    if (!movingCamera && now >= station.transitionUntil) {
+      const stage = machines.stage;
+      const action = machines.input(p, pt.down, marks, width, height, g);
+      if (action === 'cut') {
+        complete('saw', { x: station.cutX, y: TOP + SAW_DECK + 0.0075 });
+        return;
+      }
+      if (action === 'nailed') {
+        complete('hammer');
+        return;
+      }
+      if (action) play(action);
+      if (stage !== machines.stage) {
+        persist();
+        if (stage === 'cord' || stage === 'outlet' || stage === 'magazine') {
+          targetView = station.view();
+          movingCamera = true;
+        }
+      }
+    }
+    updateUI();
+    return;
+  }
   if (station.drill.stage) {
     if (!movingCamera) {
       const drill = station.drill, stage = drill.stage, pressed = drill.finger.down;
@@ -547,9 +578,11 @@ function walk(dt) {
   }
 }
 $('power-tool').onclick = () => {
-  if (!working || !isDriver(station.s)) return;
+  const kind = toolKind(station.s);
+  if (!working || !toolNames[kind]) return;
   persist();
-  powered = !powered;
+  if (poweredTools.has(kind)) poweredTools.delete(kind);
+  else poweredTools.add(kind);
   renew(null, true);
 };
 $('action').onclick = () => {
@@ -654,7 +687,7 @@ function startOver() {
   const settings = $('settings');
   if (settings.open) settings.close();
   project = fresh();
-  powered = false;
+  poweredTools.clear();
   persist();
   finishedAt = 0;
   if (demo) {

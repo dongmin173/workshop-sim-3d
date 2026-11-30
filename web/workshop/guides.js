@@ -90,7 +90,17 @@ export function drawGuides(
     text(ctx, p, item.name + ' · ' + item.length + ' mm', WHITE, '#80502e');
   }
   if (s === 'done') return;
-  if (g.drillStage) {
+  if (g.machineStage) {
+    if (g.dest) {
+      const from = g.tip || g.pick, to = g.hole || g.dest;
+      arrow(ctx, from, to, DARK);
+      marker(ctx, to, MINT);
+      text(ctx, { x: to.x, y: to.y + 24 }, g.target);
+    }
+    marker(ctx, g.pick, GOLD);
+    const label = g.machineStage === 'fire' ? g.label + ' · 잔여 ' + station.p.tackerNails + '발' : g.label;
+    text(ctx, { x: g.pick.x, y: g.pick.y - 24 }, label, WHITE, '#744522');
+  } else if (g.drillStage) {
     const dragging = station.drill.dragging;
     if (g.dest) {
       const aligning = g.drillStage === 'align';

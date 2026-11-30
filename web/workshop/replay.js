@@ -45,7 +45,18 @@ export class Rehearsal {
       hold(p, false, 150);
       hold(p, true, 190);
     };
-    if (g.drillStage) {
+    if (g.machineStage) {
+      if (g.machineStage === 'fire') {
+        for (const bent of [true, false, true]) add(g.pick, true, 240, bent);
+      } else {
+        if (g.machineStage === 'lower') hold(g.pick, true, 120);
+        else pick(g.pick);
+        if (g.dest) {
+          add(g.dest, true, 620);
+          hold(g.dest, true, 230);
+        }
+      }
+    } else if (g.drillStage) {
       if (g.drillStage === 'direction' || g.drillStage === 'trigger') {
         add(g.pick, true, 200, true);
         add(g.pick, true, 440, false);
@@ -116,15 +127,17 @@ export class Rehearsal {
     const project = this.app.project(),
       s = currentAction(project).kind;
     if (s === 'done') return;
-    const key = project.step + '/' + (this.app.station.drill?.stage || 'manual');
+    const key = project.step + '/' + (this.app.station.machines?.stage || this.app.station.drill?.stage || 'manual');
     if (key !== this.key || !this.queue.length) {
       if (key === this.key) this.completedPasses++;
       this.key = key;
       this.queue = this.makeQueue(s, this.app.station.guides());
       this.previous = this.queue[0].p;
       this.segment = t;
-      this.pinch.reset();
-      this.sample(this.previous, false, t);
+      if (this.app.station.machines?.stage !== 'lower') {
+        this.pinch.reset();
+        this.sample(this.previous, false, t);
+      }
       return;
     }
     const next = this.queue[0],
