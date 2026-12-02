@@ -58,6 +58,38 @@ function marker(ctx, p, color) {
   circle(ctx, p, 8, color);
   circle(ctx, p, 2, color, true);
 }
+function paintTrackedHand(ctx, joints, width, held, closed, time) {
+  if (held) {
+    const wrist = joints[0], knuckle = joints[9];
+    const size = Math.max(width * 3, Math.hypot(wrist.x - knuckle.x, wrist.y - knuckle.y));
+    const top = Math.min(...joints.map(p => p.y)) - width * 0.6;
+    const above = top > size * 0.65;
+    const edge = above ? top : Math.max(...joints.map(p => p.y)) + width * 0.6;
+    const center = (joints[5].x + joints[17].x) / 2;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let strand = -1; strand <= 1; strand++) {
+      for (let step = 0; step <= 12; step++) {
+        const t = step / 12;
+        const wave = Math.sin(t * 6 - time * 0.004 + strand * 2);
+        const x = center + size * (strand * 0.28 + wave * 0.08);
+        const y = edge + (above ? -1 : 1) * size * (0.08 + t * (strand === 0 ? 0.55 : 0.42));
+        if (step === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.strokeStyle = DARK;
+    ctx.lineWidth = Math.max(3.5, size * 0.11);
+    ctx.stroke();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = Math.max(1.7, size * 0.055);
+    ctx.stroke();
+    ctx.restore();
+  }
+  paintHand(ctx, joints, width, held ? GOLD : closed ? MINT : WHITE);
+}
 export function drawGuides(ctx, state, motionGuide, time) {
   const { s, g, held, latched, point, handPose, gripClosed, station, work, near,
     rounds, sawTowardB, hammerArmed, benchPoint } = state;
@@ -112,7 +144,7 @@ export function drawGuides(ctx, state, motionGuide, time) {
     if (g.drillStage === 'trigger') {
       const percent = Math.floor(station.p.amount / 180 * 100);
       text(ctx, { x: g.pick.x, y: g.pick.y - 28 }, g.label + ' · ' + percent + '%');
-    } else if (!dragging) {
+    } else if (!dragging || g.drillStage === 'direction') {
       circle(ctx, g.pick, 12, GOLD);
       text(ctx, { x: g.pick.x, y: g.pick.y - 23 }, g.label, WHITE, '#744522');
     }
@@ -205,7 +237,7 @@ export function drawGuides(ctx, state, motionGuide, time) {
       y: point.y + (m.y - y) * height * scale,
     }));
     const fingerWidth = Math.max(4, palmSize * scale * 0.26);
-    paintHand(ctx, joints, fingerWidth, held ? GOLD : gripClosed ? MINT : WHITE);
+    paintTrackedHand(ctx, joints, fingerWidth, held, gripClosed, time);
     const { x: aimX, y: aimY } = point;
     ctx.beginPath();
     ctx.moveTo(aimX, aimY - 3);
@@ -276,10 +308,10 @@ export function blueprint(canvas) {
     c.fillText(label, (a.x + b.x) / 2 + (off ? 0 : 12), (a.y + b.y) / 2 + off);
   }
 }
-export function drawSkeleton(canvas, marks, closed) {
+export function drawSkeleton(canvas, marks, held, closed, time) {
   const c = canvas.getContext('2d');
   c.clearRect(0, 0, canvas.width, canvas.height);
   if (!marks) return;
   const p = marks.map((m) => ({ x: m.x * canvas.width, y: m.y * canvas.height }));
-  paintHand(c, p, Math.max(4, canvas.width * 0.009), closed ? GOLD : MINT);
+  paintTrackedHand(c, p, Math.max(4, canvas.width * 0.009), held, closed, time);
 }

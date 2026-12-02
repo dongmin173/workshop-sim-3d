@@ -127,20 +127,27 @@ function updatePreview() {
     ['ready', 'tracked', 'missing'].includes(cameraStatus)
   );
 }
+function holdingObject() {
+  const { drill, machines } = station;
+  return held || drill.dragging || machines.dragging || drill.finger.gripping || machines.finger.gripping;
+}
+let lastPreviewPose;
+function paintPreview(time, holding) {
+  if ($('preview').hidden || (!holding && handPose === lastPreviewPose)) return;
+  lastPreviewPose = handPose;
+  const sk = $('skeleton');
+  if (handPose && (sk.width !== handPose.width || sk.height !== handPose.height)) {
+    sk.width = handPose.width;
+    sk.height = handPose.height;
+    $('preview').style.aspectRatio = `${sk.width} / ${sk.height}`;
+  }
+  drawSkeleton(sk, handPose?.marks, holding, gripClosed, time);
+}
 const hands = new Hands(
   $('camera'),
   (pt, marks) => {
     if (!working || document.hidden || $('settings').open) return;
     const v = $('camera');
-    if (qualityPreview) {
-      const sk = $('skeleton');
-      if (sk.width !== v.videoWidth || sk.height !== v.videoHeight) {
-        sk.width = v.videoWidth || 640;
-        sk.height = v.videoHeight || 480;
-        $('preview').style.aspectRatio = `${sk.width} / ${sk.height}`;
-      }
-      drawSkeleton(sk, marks, pt?.down);
-    }
     input(pt, marks, v.videoWidth, v.videoHeight);
   },
   (state, msg) => {
@@ -154,7 +161,7 @@ const hands = new Hands(
     updatePreview();
     updateUI();
   },
-  () => (held ? 500 : 180),
+  () => (holdingObject() ? 500 : 180),
 );
 const gl = renderer.getContext();
 const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
@@ -405,11 +412,15 @@ function input(pt, marks, width, height) {
   point = p;
   handPose = marks ? { marks, x: pt.palmX, y: pt.palmY, width, height } : null;
   gripClosed = pt.down;
-  world.classList.toggle('gripping', gripClosed);
   const press = pt.down && !previousDown,
     release = !pt.down && previousDown;
   previousDown = pt.down;
   const machines = station.machines;
+  // A release still counts while the camera follows the plug or zooms in on the drill.
+  if (movingCamera && !pt.down) {
+    if (machines.dragging) machines.interrupt();
+    if (station.drill.dragging || station.drill.finger.gripping) station.drill.interrupt();
+  }
   if (machines.stage) {
     if (!movingCamera && now >= station.transitionUntil) {
       const stage = machines.stage;
@@ -744,13 +755,16 @@ function frame(t) {
   }
   if (replay && demo && !$('settings').open) demo.tick(t);
   const guides = working ? station.guides() : {};
+  const holding = holdingObject();
+  world.classList.toggle('gripping', holding);
+  paintPreview(t, holding);
   if (working) station.paintTool(guides, held, latched, point);
   const bp = new T.Vector3(0, TOP + 0.12, -0.03),
     cp = bp.clone().project(camera);
   drawGuides(ctx, {
     s: station.s,
     g: guides,
-    held,
+    held: holding,
     latched,
     point,
     handPose,

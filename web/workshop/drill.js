@@ -57,8 +57,9 @@ export class Drill {
     this.selector.position.z = setup === 'forward' ? 0.004 : 0;
     this.setStage(setup === 'bare' ? 'battery' : setup === 'fitted' ? 'pickup' : this.seated ? 'align' : 'load');
   }
-  setStage(stage) {
+  setStage(stage, keepGrip = false) {
     this.interrupt();
+    this.dragging = keepGrip;
     this.stage = stage;
     this.sync();
   }
@@ -134,6 +135,7 @@ export class Drill {
   input(p, down, marks, width, height, g) {
     if (!down) this.ready = true;
     if (this.stage === 'direction' || this.stage === 'trigger') {
+      this.dragging &&= down; // Carry the original handle pickup until the hand opens.
       const wasPressed = this.finger.down;
       const pressed = this.finger.read(marks, width, height);
       if (this.stage === 'direction' && pressed) {
@@ -157,7 +159,7 @@ export class Drill {
       this.ready = false;
       if (this.stage === 'pickup') {
         this.body.position.addScaledVector(this.normal, 0.018);
-        this.setStage('direction');
+        this.setStage('direction', true);
         this.finger.read(marks, width, height);
         return 'select';
       }
@@ -178,7 +180,7 @@ export class Drill {
       this.setStage('align');
     } else {
       this.hardware.update(this.station.p.amount / 180);
-      this.setStage('trigger');
+      this.setStage('trigger', true);
       this.finger.read(marks, width, height);
     }
     return 'select';

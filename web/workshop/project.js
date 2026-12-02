@@ -160,6 +160,9 @@ export class IndexTrigger {
   get down() {
     return this.state === 'pressed';
   }
+  get gripping() {
+    return this.state !== 'open';
+  }
   read(marks, width, height) {
     // Use a looser threshold to maintain an established grip through tracking jitter.
     const gripLimit = this.state === 'open' ? 0.74 : 0.82;

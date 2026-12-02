@@ -80,9 +80,10 @@ export class Machines {
     else stage = p.tackerNails ? 'align' : 'magazine';
     this.setStage(stage);
   }
-  setStage(stage) {
+  setStage(stage, keepGrip = false) {
     this.stage = stage;
-    this.dragging = this.ready = false;
+    this.dragging = keepGrip;
+    this.ready = false;
     this.finger.reset();
     const { gun, strip, slider } = this.air;
     strip.visible = stage === 'magazine';
@@ -162,6 +163,7 @@ export class Machines {
   input(p, down, marks, w, h, g) {
     const stage = this.stage, project = this.station.p;
     if (stage === 'fire') {
+      this.dragging &&= down;
       if (!this.finger.read(marks, w, h)) return;
       project.tackerNails--;
       this.station.hardware.update(1);
@@ -179,8 +181,7 @@ export class Machines {
       this.dragging = true;
       this.ready = false;
       if (stage === 'cord') {
-        this.setStage('outlet');
-        this.dragging = true;
+        this.setStage('outlet', true);
         return 'select';
       }
     }
@@ -219,7 +220,7 @@ export class Machines {
       project.tackerNails = 4;
       this.setStage('align');
     } else {
-      this.setStage('fire');
+      this.setStage('fire', true);
       this.finger.read(marks, w, h);
     }
     return 'select';
